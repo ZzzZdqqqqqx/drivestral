@@ -16,5 +16,12 @@ dependencies = [
     "rich>=13.0",
 ]
 
+[project.optional-dependencies]
+# Timestral inference (pulls torch; on Linux install the CPU wheel first, see docs/setup.md)
+forecast = [
+    "numpy>=1.24",
+    "timestral @ git+https://github.com/mistralai/timestral.git",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]

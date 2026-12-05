@@ -1,4 +1,4 @@
--e .
+-e .[forecast]
 
 # Notebook / exploration only (not needed by the FastAPI phase)
 jupyterlab>=4.2

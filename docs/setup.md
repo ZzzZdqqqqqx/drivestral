@@ -13,6 +13,19 @@ python -m ipykernel install --user --name drivestral --display-name "Python (dri
 is importable from anywhere. The notebook also injects `src/` on `sys.path`, so it
 works even without the editable install.
 
+### Timestral (notebook 02)
+
+`requirements.txt` installs the `forecast` extra (`timestral` from GitHub, which pulls
+`torch`). On Linux, install the CPU wheel first or pip downloads multi-GB CUDA packages:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+```
+
+Weights (`mistralai/Timestral-28M`, 111 MB; 209M is 837 MB) download to the HF cache on
+first use.
+
 ## 2. Credentials
 
 Copy `.env.example` to `.env` and fill in the ClickHouse Cloud credentials. `.env`
