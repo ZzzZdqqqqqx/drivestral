@@ -1,16 +1,19 @@
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { hh, num } from "@/lib/api";
 
 /** History, Q10–Q90 fan, Q50, same-hour-last-week and (post-hoc) actuals: the video's "Next 24 h" shot. */
 export function FanChart({
-  ts, q10, q50, q90, naive, history = [], actual, height = 280, className,
+  ts, q10, q50, q90, naive, history: fullHistory = [], actual, height = 280, className,
 }: {
   ts: string[]; q10: number[]; q50: number[]; q90: number[]; naive?: number[];
   history?: number[]; actual?: number[]; height?: number; className?: string;
 }) {
   const clip = useId().replace(/:/g, "");
-  const W = 900, H = height, P = { l: 40, r: 44, t: 18, b: 30 };
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hover, setHover] = useState<number | null>(null);   // index into ts (forecast hours)
+  const history = fullHistory.slice(-24);   // one day of context keeps the forecast readable
+  const W = 1200, H = height, P = { l: 40, r: 44, t: 18, b: 30 };
   const n = history.length + ts.length;
   const max = Math.max(10, ...history, ...q90, ...(naive || []), ...(actual || [])) * 1.08;
   const x = (i: number) => P.l + (i / Math.max(n - 1, 1)) * (W - P.l - P.r);
@@ -25,9 +28,18 @@ export function FanChart({
   const ticks = [0, 0.5, 1].map((f) => Math.round((max / 1.08) * f));
   const last = ts.length - 1;
 
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const vx = ((e.clientX - r.left) / r.width) * W;
+    const i = Math.round(((vx - P.l) / (W - P.l - P.r)) * Math.max(n - 1, 1)) - off;
+    setHover(i >= 0 && i < ts.length ? i : null);
+  };
+  const hx = hover != null ? x(off + hover) : 0;
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className={cn("h-auto w-full", className)} role="img"
-      aria-label="Demand forecast with Q10 to Q90 range">
+    <div className="relative">
+    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={cn("h-auto w-full touch-none", className)} role="img"
+      aria-label="Demand forecast with Q10 to Q90 range" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--dv-line)" />
@@ -54,7 +66,27 @@ export function FanChart({
       {ts.map((t, i) => (i % 6 === 0 ? (
         <text key={t} x={x(off + i)} y={H - 9} className="fill-muted-foreground font-mono text-[11px]" textAnchor="middle">{hh(t)}</text>
       ) : null))}
+      {hover != null && (
+        <g pointerEvents="none">
+          <line x1={hx} x2={hx} y1={P.t} y2={H - P.b} stroke="var(--dv-ink)" strokeWidth="1" />
+          <circle cx={hx} cy={y(q50[hover])} r="4.5" fill="var(--dv-accent)" stroke="var(--dv-ink)" strokeWidth="1.5" />
+          {actual && <circle cx={hx} cy={y(actual[hover])} r="3.5" fill="var(--dv-ink)" />}
+        </g>
+      )}
     </svg>
+    {hover != null && (
+      <div className="pointer-events-none absolute top-2 z-10 min-w-[170px] border border-ink bg-paper px-3 py-2 shadow-[3px_3px_0_0_var(--dv-ink)]"
+        style={hx / W > 0.6 ? { right: `${100 - (hx / W) * 100 + 1.5}%` } : { left: `${(hx / W) * 100 + 1.5}%` }}>
+        <div className="font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">{hh(ts[hover])} · pickups / hour</div>
+        <div className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+          <span className="text-muted-foreground">Likely (Q50)</span><b className="dv-number text-right">{num(q50[hover])}</b>
+          <span className="text-muted-foreground">Range Q10–Q90</span><span className="dv-number text-right">{num(q10[hover])}–{num(q90[hover])}</span>
+          {naive && <><span className="text-muted-foreground">Last week</span><span className="dv-number text-right">{num(naive[hover])}</span></>}
+          {actual && <><span className="text-muted-foreground">Actual</span><b className="dv-number text-right">{num(actual[hover])}</b></>}
+        </div>
+      </div>
+    )}
+    </div>
   );
 }
 

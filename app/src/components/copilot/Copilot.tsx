@@ -23,6 +23,7 @@ export default function Copilot() {
   const [focus, setFocus] = useState<string>();
   const [active, setActive] = useState("forecast");
   const [asOf, setAsOf] = useState("2015-06-27T00:00:00Z");
+  const [chatOpen, setChatOpen] = useState(true);
 
   useEffect(() => {
     get("/api/health").then((h) => { setHealth(h); h.sim && setSim(h.sim); }).catch(() => setHealth({ ok: false }));
@@ -46,19 +47,20 @@ export default function Copilot() {
   const ask = (i: any) => { setFocus(undefined); start(i); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[430px_minmax(0,1fr)]">
-      <MissionChat view={v} onAsk={ask} asOf={asOf} setAsOf={setAsOf}
-        className="h-[78dvh] lg:sticky lg:top-[88px] lg:h-[calc(100dvh-112px)]" />
+    <div className={cn("grid items-start gap-6 transition-[grid-template-columns] duration-300 ease-[var(--ease-out)]",
+      chatOpen ? "lg:grid-cols-[380px_minmax(0,1fr)] 2xl:grid-cols-[420px_minmax(0,1fr)]" : "lg:grid-cols-[44px_minmax(0,1fr)]")}>
+      <MissionChat view={v} onAsk={ask} asOf={asOf} setAsOf={setAsOf} collapsed={!chatOpen} onToggle={() => setChatOpen((o) => !o)}
+        className={cn("lg:sticky lg:top-[80px] lg:h-[calc(100dvh-100px)]", chatOpen ? "h-[78dvh]" : "h-auto")} />
 
       <div className="flex min-w-0 flex-col gap-6">
         {!started ? <Overview asOf={asOf} health={health} /> : (
           <>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="dv-kicker text-muted-foreground">Scenario · {v.as_of ? `${day(v.as_of)} 2015` : "…"}</span>
-                <Button variant="ghost" size="sm" onClick={reset} disabled={busy(v)}><RotateCcw />New question</Button>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="dv-kicker text-[10px] text-muted-foreground">Scenario · tomorrow is {v.as_of ? `${day(v.as_of)} 2015` : "…"}</span>
+                <h1 className="mt-0.5 text-[24px] leading-[1.1] font-bold tracking-[-0.035em]">{v.question}</h1>
               </div>
-              <h1 className="text-[30px] leading-[1.06] font-bold tracking-[-0.04em] sm:text-[36px]">{v.question}</h1>
+              <Button variant="ghost" size="sm" onClick={reset} disabled={busy(v)}><RotateCcw />New question</Button>
             </div>
 
             <nav className="sticky top-16 z-30 flex border border-ink/10 bg-ground/90 backdrop-blur-md">
@@ -78,7 +80,7 @@ export default function Copilot() {
               </div>
             )}
 
-            <div className="flex flex-col gap-12">
+            <div className="flex flex-col gap-10">
               <Section {...SECTIONS[0]} ready={ready.forecast} waiting="Pulling history and forecasting every zone…">
                 <Forecast v={v} sim={sim} focus={focus} setFocus={setFocus} />
               </Section>

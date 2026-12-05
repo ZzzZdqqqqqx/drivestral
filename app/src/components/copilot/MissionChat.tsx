@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, ArrowUp, Check, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUp, Check, ChevronRight, ExternalLink, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -31,8 +31,9 @@ export const SUGGESTIONS = [
   "Should we reposition taxis to JFK and LaGuardia tomorrow?",
 ];
 
-export default function MissionChat({ view, onAsk, asOf, setAsOf, className }: {
+export default function MissionChat({ view, onAsk, asOf, setAsOf, className, collapsed, onToggle }: {
   view: MissionView; onAsk: (i: MissionInput) => void; asOf: string; setAsOf: (s: string) => void; className?: string;
+  collapsed?: boolean; onToggle?: () => void;
 }) {
   const [fleet, setFleet] = useState(300);
   const [model, setModel] = useState("28M");
@@ -51,6 +52,19 @@ export default function MissionChat({ view, onAsk, asOf, setAsOf, className }: {
     return () => clearTimeout(t);
   }, [view.events.length, !!view.decision, view.status]);
 
+  if (collapsed) {
+    return (
+      <section aria-label="Copilot (collapsed)" className={cn("flex flex-col items-center gap-4 border border-ink/15 bg-paper py-3", className)}>
+        <button onClick={onToggle} aria-label="Open the copilot" title="Open the copilot"
+          className="flex size-9 items-center justify-center transition-[background-color,transform] duration-150 hover:bg-cab/20 active:scale-95">
+          <PanelLeftOpen className="size-4" />
+        </button>
+        <span className={cn("size-1.5", working ? "pulse-dot bg-cab" : "bg-positive")} />
+        <span className="text-[13px] font-bold tracking-[-0.01em] [writing-mode:vertical-rl] rotate-180">Copilot</span>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Copilot" className={cn("flex min-h-0 flex-col border border-ink/15 bg-paper", className)}>
       <header className="flex h-12 flex-none items-center gap-2.5 border-b border-ink/10 px-4">
@@ -62,6 +76,12 @@ export default function MissionChat({ view, onAsk, asOf, setAsOf, className }: {
           <span className={cn("size-1.5", working ? "pulse-dot bg-cab" : "bg-positive")} />
           {working ? "Working…" : "Mistral Large 4"}
         </span>
+        {onToggle && (
+          <button onClick={onToggle} aria-label="Collapse the copilot" title="Collapse to give the workspace more room"
+            className="-mr-1 flex size-8 items-center justify-center text-ink/60 transition-[background-color,color,transform] duration-150 hover:bg-cab/20 hover:text-ink active:scale-95">
+            <PanelLeftClose className="size-4" />
+          </button>
+        )}
       </header>
 
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">

@@ -17,13 +17,11 @@ export function Section({ id, n, title, lead, ready, waiting, children }: {
 }) {
   return (
     <section id={id} className="scroll-mt-32">
-      <header className="mb-4 flex items-start gap-3">
-        <span className={cn("flex size-9 flex-none items-center justify-center text-[15px] font-black transition-colors duration-200",
+      <header className="mb-3 flex items-baseline gap-2.5">
+        <span className={cn("flex size-6 flex-none translate-y-0.5 items-center justify-center text-[12px] font-black transition-colors duration-200",
           ready ? "bg-cab text-ink" : "bg-ink/10 text-ink/40")}>{n}</span>
-        <div>
-          <h2 className="text-title">{title}</h2>
-          <p className="mt-0.5 text-body-sm text-muted-foreground">{lead}</p>
-        </div>
+        <h2 className="text-[20px] font-bold tracking-[-0.03em]">{title}</h2>
+        <p className="truncate text-body-sm text-muted-foreground">{lead}</p>
       </header>
       {ready ? <div className="rise-in">{children}</div> : (
         <div className="flex h-20 items-center gap-2 border border-dashed border-ink/20 px-4 font-mono text-[12px] text-muted-foreground">
@@ -60,21 +58,21 @@ export function Forecast({ v, sim, focus, setFocus }: { v: MissionView; sim: Sim
   const vsWeek = t.naive ? t.q50 / t.naive - 1 : 0;
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="max-w-3xl text-[17px] leading-snug">
+    <div className="flex flex-col gap-3">
+      <p className="max-w-4xl text-[16px] leading-snug">
         <b className="dv-number">{num(t.q50)}</b> pickups expected over the next {t.hours} h in {t.zones} zones
         {" "}(<b>{signedPct(vsWeek)}</b> vs the same day last week), peaking at <b>{hh(t.peakTs)}</b> on {day(t.peakTs)}.
       </p>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <ZoneMap values={rows.map((r) => ({ zone_id: r.zone.zone_id, value: r.total50, surge: r.surge }))}
-          onPick={setFocus} active={sel?.zone.zone_id} className="h-[340px]"
+          onPick={setFocus} active={sel?.zone.zone_id} className="h-[clamp(280px,calc(100dvh-420px),520px)]"
           focusManhattan={v.spec?.scope === "borough" && v.spec?.borough === "Manhattan"} />
         <div className="border border-ink/10 bg-paper">
           <div className="grid grid-cols-[minmax(0,1fr)_96px_64px] gap-3 border-b border-ink/10 px-3 py-2 font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
             <span>Busiest hour per zone</span><span>Range</span><span className="text-right">vs last wk</span>
           </div>
-          <ul className="max-h-[296px] overflow-y-auto">
+          <ul className="max-h-[clamp(244px,calc(100dvh-456px),484px)] overflow-y-auto">
             {byDemand.map((r) => (
               <li key={r.zone.zone_id}>
                 <button onClick={() => setFocus(r.zone.zone_id)}
@@ -94,7 +92,7 @@ export function Forecast({ v, sim, focus, setFocus }: { v: MissionView; sim: Sim
       </div>
 
       <div>
-        <More title={`Hour by hour · ${sel?.zone.zone_name ?? ""}`}>
+        <More defaultOpen title={`Hour by hour · ${sel?.zone.zone_name ?? ""} · hover the chart for values`}>
           {sel && <>
             <div className="mb-2"><Legend history /></div>
             <FanChart key={sel.zone.zone_id} ts={sel.zone.ts} q10={sel.zone.q10} q50={sel.zone.q50} q90={sel.zone.q90} naive={sel.zone.naive} history={sel.zone.history} />
@@ -137,6 +135,14 @@ export function Decision({ v, sim, setView }: { v: MissionView; sim: Sim; setVie
     setBusy(false);
   }
 
+  const gapOf = (zoneId: string) => {   // largest shortfall vs simulated supply, pickups/h, at the plan's sizing case
+    const z = v.forecast?.zones.find((x) => x.zone_id === zoneId);
+    if (!z) return null;
+    const target = d.chosen === "q90" ? z.q90 : z.q50;
+    return Math.max(0, ...target.map((q, i) => q - z.naive[i]));
+  };
+  const skipped = pending.filter((a) => !picked.has(a.action_id));
+
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return (
@@ -165,16 +171,25 @@ export function Decision({ v, sim, setView }: { v: MissionView; sim: Sim; setVie
         </div>
       </div>
 
+      <ol className="grid gap-2 border border-ink/10 bg-paper p-3 text-[13px] leading-snug sm:grid-cols-3">
+        <li className="flex gap-2"><b className="flex size-5 flex-none items-center justify-center bg-ink text-[11px] text-white">1</b>
+          <span><b>Send.</b> Each checked zone receives the listed number of idle vehicles.</span></li>
+        <li className="flex gap-2"><b className="flex size-5 flex-none items-center justify-center bg-ink text-[11px] text-white">2</b>
+          <span><b>Be there, then stay.</b> Vehicles must be in the zone by the first time, and wait for rides until the second, when the expected shortage ends.</span></li>
+        <li className="flex gap-2"><b className="flex size-5 flex-none items-center justify-center bg-ink text-[11px] text-white">3</b>
+          <span><b>Unchecked = not covered.</b> No vehicle goes there. Nothing is dispatched for real: your decision is recorded.</span></li>
+      </ol>
+
       <div className="border border-ink/10 bg-paper">
-        <div className="grid grid-cols-[28px_minmax(0,1fr)_72px_84px_84px] items-center gap-3 border-b border-ink/10 px-3 py-2 font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
-          <span /><span>Zone</span><span className="text-right">Vehicles</span><span>Arrive by</span><span>Hold until</span>
+        <div className="grid grid-cols-[28px_minmax(0,1fr)_64px_92px_92px] items-center gap-3 border-b border-ink/10 px-3 py-2 font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
+          <span /><span>Zone · why</span><span className="text-right">Send</span><span>In zone by</span><span>Stay until</span>
         </div>
         <ul className="max-h-[360px] overflow-y-auto">
           {actions.map((a) => {
             const isPending = a.status === "pending_approval";
             return (
               <li key={a.action_id}>
-                <label className={cn("grid grid-cols-[28px_minmax(0,1fr)_72px_84px_84px] items-center gap-3 border-b border-ink/5 px-3 py-2.5 transition-[background-color,opacity] duration-150",
+                <label className={cn("grid grid-cols-[28px_minmax(0,1fr)_64px_92px_92px] items-center gap-3 border-b border-ink/5 px-3 py-2.5 transition-[background-color,opacity] duration-150",
                   isPending ? "cursor-pointer hover:bg-cab/10" : "cursor-default", isPending && !picked.has(a.action_id) && "opacity-45")}>
                   {isPending ? (
                     <input type="checkbox" checked={picked.has(a.action_id)} onChange={() => toggle(a.action_id)} disabled={busy}
@@ -186,9 +201,11 @@ export function Decision({ v, sim, setView }: { v: MissionView; sim: Sim; setVie
                   )}
                   <span className="min-w-0">
                     <span className="block truncate text-label font-semibold">{a.zone_name}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">peak {num(a.q50)}–{num(a.q90)} pickups/h</span>
+                    <span className="block truncate text-[12px] text-muted-foreground">
+                      {gapOf(a.zone_id) != null && <>short by up to <b className="text-ink">{num(gapOf(a.zone_id)!)}</b> pickups/h · </>}peak {num(a.q50)}–{num(a.q90)}/h
+                    </span>
                   </span>
-                  <span className="dv-number text-right text-[18px]">{a.vehicles}</span>
+                  <span className="dv-number text-right text-[18px]">{a.vehicles}<span className="ml-0.5 text-[11px] font-normal text-muted-foreground">veh</span></span>
                   <span className="font-mono text-[12px]">{hh(String(a.window_start))}</span>
                   <span className="font-mono text-[12px] text-muted-foreground">{hh(String(a.window_end))}</span>
                 </label>
@@ -198,19 +215,27 @@ export function Decision({ v, sim, setView }: { v: MissionView; sim: Sim; setVie
         </ul>
 
         {!decided ? (
-          <div className="flex flex-wrap items-center gap-3 border-t border-ink/10 p-3">
+          <div className="flex flex-col gap-2.5 border-t border-ink/10 p-3">
+            <p className="text-label">
+              {sel.length ? <>You are about to send <b>{num(sum(sel.map((a) => a.vehicles)))} vehicles</b> to <b>{sel.length} zone{sel.length > 1 ? "s" : ""}</b>,
+                first arrivals by <b>{hh(String(sel[0].window_start))}</b>, for about <b>${compact(sum(sel.map((a) => a.vehicles)) * sim.cost_per_reposition_usd)}</b> of repositioning.</>
+                : <>No zone selected: approving is disabled. Reject the plan to record that nothing moves.</>}
+              {skipped.length > 0 && <span className="text-muted-foreground"> Not covered: {skipped.map((a) => a.zone_name).join(", ")}.</span>}
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
             <Button variant="approve" disabled={busy || sel.length === 0}
               onClick={() => submit(sel.map((a) => a.action_id), pending.filter((a) => !picked.has(a.action_id)).map((a) => a.action_id))}>
-              {busy ? "Recording your decision…" : <><Check />Approve {sel.length} move{sel.length === 1 ? "" : "s"} · {num(sum(sel.map((a) => a.vehicles)))} vehicles</>}
+              {busy ? "Recording your decision…" : <><Check />Approve: send {num(sum(sel.map((a) => a.vehicles)))} vehicles</>}
             </Button>
-            <Button variant="reject" onClick={() => submit([], pending.map((a) => a.action_id))} disabled={busy}>Reject plan</Button>
-            <span className="text-[12px] text-muted-foreground">Unchecked zones are rejected. Your decision is logged in ClickHouse and scored in Langfuse.</span>
+            <Button variant="reject" onClick={() => submit([], pending.map((a) => a.action_id))} disabled={busy}>Reject the whole plan</Button>
+            <span className="text-[12px] text-muted-foreground">Logged in ClickHouse and scored in Langfuse. Sandbox: no driver is dispatched.</span>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-2 border-t border-ink/10 p-3 text-label">
             <span className={cn("size-2 flex-none", approved.length ? "bg-positive" : "bg-negative")} />
             {approved.length
-              ? <span><b>Approved:</b> {approved.length} moves · {num(sum(approved.map((a) => a.vehicles)))} vehicles. In production these go to drivers; here they are only recorded.</span>
+              ? <span><b>Approved.</b> {num(sum(approved.map((a) => a.vehicles)))} vehicles go to {approved.length} zone{approved.length > 1 ? "s" : ""}{actions.length > approved.length && `, ${actions.length - approved.length} not covered`}. In production this goes to drivers; here it is recorded only.</span>
               : <span><b>Plan rejected.</b> Nothing will move.</span>}
           </div>
         )}
