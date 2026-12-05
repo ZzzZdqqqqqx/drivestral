@@ -58,7 +58,11 @@ PLAN_PARAMS = {
 
 GATE_SYSTEM = """You are the Orchestrator. The Evaluation Agent assessed the forecast. Decide the
 route: "proceed" (forecast reliable, go to the Decision Agent), "escalate" (go to the Decision
-Agent but flag for extra human scrutiny), or "stop" (forecast unusable, no recommendation)."""
+Agent but flag for extra human scrutiny), or "stop" (no recommendation at all).
+Use "stop" ONLY when the forecast is unusable: missing or broken data, empty zones, nonsensical
+numbers. Wide ranges, anomalies, demand shocks or weak past coverage are NOT reasons to stop:
+"escalate", so a human decides with the Q50/Q90 ranges and the warnings in hand. The operator
+still needs a plan for tomorrow; withholding one is worse than a flagged one."""
 
 GATE_PARAMS = {
     "type": "object",
@@ -102,6 +106,7 @@ class Mission:
     cost_usd: float = 0.0
     created_at: datetime = field(default_factory=store.now)
     trace_url: str | None = None
+    parent_span_id: str | None = None   # set when the mission runs inside a Langfuse experiment item
 
 
 class _Step:
@@ -137,10 +142,12 @@ def run_mission(m: Mission, emit: Callable[[AgentEvent], None]) -> None:
                          as_of=m.as_of, status="running", created_at=m.created_at)
     spec: ForecastSpec | None = None
     pending_status = "running"
+    fc_holder: list = []
     with tracing.root(m.trace_id, "mission", input={"question": req.question,
                       "as_of": m.as_of.isoformat(), "fleet_available": req.fleet_available},
                       session_id=m.mission_id, tags=["drivestral", "mission"],
-                      metadata={"mission_id": m.mission_id}) as root_obs:
+                      metadata={"mission_id": m.mission_id},
+                      parent_span_id=m.parent_span_id) as root_obs:
         try:
             # 1. Orchestrator: plan -------------------------------------------------
             with tracing.observe("agent.orchestrator.plan", as_type="agent",
@@ -179,6 +186,7 @@ def run_mission(m: Mission, emit: Callable[[AgentEvent], None]) -> None:
                                  input={"zones": len(data.zones), "model_size": spec.model_size}) as obs:
                 st = _Step(m, client, "Forecast Agent", emit)
                 fc, anomaly = forecast_agent.run(client, spec, data, matrix, st.log, m.trace_id)
+                fc_holder.append(fc)
                 if not fc.zones:
                     raise StopMission("Missing forecast: Timestral returned no zone.")
                 total50 = sum(sum(z.q50) for z in fc.zones)
@@ -269,6 +277,11 @@ def run_mission(m: Mission, emit: Callable[[AgentEvent], None]) -> None:
         except StopMission as exc:
             pending_status = "stopped"
             m.result["stop_reason"] = str(exc)
+            if "forecast" in m.result or fc_holder:
+                try:   # the forecast exists: still score it against actuals (after the stop, never shown to an agent)
+                    m.result["outcome"] = score_against_actuals(client, m, spec, fc_holder[0], None)
+                except Exception:  # noqa: BLE001
+                    pass
             emit(AgentEvent(step=99, agent="Orchestrator", status="stopped", summary=str(exc), at=store.now()))
         except Exception as exc:  # noqa: BLE001
             pending_status = "failed"
@@ -339,16 +352,18 @@ def score_against_actuals(client, m: Mission, spec: ForecastSpec, fc, dec) -> di
         return round(sum(max(0.0, y - n - extra.get(z.zone_id, 0.0))
                          for z in fc.zones for y, n in zip(actual_by_zone[z.zone_id], z.naive)), 1)
 
-    chosen = dec.q90_plan if dec.chosen == "q90" else dec.q50_plan
-    other = dec.q50_plan if dec.chosen == "q90" else dec.q90_plan
-    impact = {"unserved_no_action": unserved(None), "unserved_chosen_plan": unserved(chosen),
-              "unserved_other_plan": unserved(other), "chosen": dec.chosen,
-              "vehicles_chosen": chosen.vehicles, "vehicles_other": other.vehicles}
-    impact["trips_recovered"] = round(impact["unserved_no_action"] - impact["unserved_chosen_plan"], 1)
-    out["decision_impact"] = impact
     out["actual_by_zone"] = actual_by_zone
-    tracing.score(m.trace_id, "trips_recovered_simulated", impact["trips_recovered"],
-                  comment="unserved(no action) - unserved(chosen plan), actuals, simulated supply")
+    impact = None
+    if dec is not None:
+        chosen = dec.q90_plan if dec.chosen == "q90" else dec.q50_plan
+        other = dec.q50_plan if dec.chosen == "q90" else dec.q90_plan
+        impact = {"unserved_no_action": unserved(None), "unserved_chosen_plan": unserved(chosen),
+                  "unserved_other_plan": unserved(other), "chosen": dec.chosen,
+                  "vehicles_chosen": chosen.vehicles, "vehicles_other": other.vehicles}
+        impact["trips_recovered"] = round(impact["unserved_no_action"] - impact["unserved_chosen_plan"], 1)
+        out["decision_impact"] = impact
+        tracing.score(m.trace_id, "trips_recovered_simulated", impact["trips_recovered"],
+                      comment="unserved(no action) - unserved(chosen plan), actuals, simulated supply")
     tracing.score(m.trace_id, "realized_wape", out["wape"], comment="post-hoc, after decision")
     tracing.score(m.trace_id, "realized_naive_wape", out["naive_wape"])
     tracing.score(m.trace_id, "realized_q90_coverage", out["q90_coverage"])
@@ -356,7 +371,7 @@ def score_against_actuals(client, m: Mission, spec: ForecastSpec, fc, dec) -> di
         "realized_wape": (out["wape"], "Timestral Q50 vs actuals, post-hoc"),
         "realized_naive_wape": (out["naive_wape"], "seasonal naive vs actuals"),
         "realized_q90_coverage": (out["q90_coverage"], "share of actuals <= Q90"),
-        "trips_recovered_simulated": (impact["trips_recovered"], "simulated supply vs actuals"),
+        **({"trips_recovered_simulated": (impact["trips_recovered"], "simulated supply vs actuals")} if impact else {}),
     })
     return out
 

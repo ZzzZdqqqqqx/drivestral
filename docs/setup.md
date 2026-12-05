@@ -107,3 +107,17 @@ Mission flow (`src/drivestral/agents/orchestrator.py`), one Langfuse trace per m
 | 7 | Post-hoc scoring | actuals joined in SQL **after** the decision is stored; never shown to an LLM | `agent_evaluations`, Langfuse scores |
 
 Approvals: `POST /api/approvals/{id}` → status + Langfuse `operator_approval` score. Sandbox only.
+
+## 6. Question replay (Langfuse dataset + experiment)
+
+```bash
+.venv/bin/python -m drivestral.experiment              # 10 operator questions, full pipeline, ~3 min
+.venv/bin/python -m drivestral.experiment --limit 3    # smoke run
+```
+
+Creates/updates the Langfuse dataset `drivestral-operator-questions` (question + scenario `as_of`
++ expected scope), runs every item through the full mission (each mission's agent spans nest
+under its experiment item trace), then scores it after the decision, against actuals no agent saw:
+`completed`, `scope_correct`, `forecast_wape`, `baseline_wape`, `beats_baseline`, `q90_coverage`,
+`trips_recovered_sim`, `llm_cost_usd`; run-level means on the experiment. Results table:
+`docs/experiment.md`. Re-run after a prompt or model change and compare the runs in Langfuse.

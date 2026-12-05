@@ -64,7 +64,8 @@ def new_trace_id() -> str:
 
 @contextmanager
 def root(trace_id: str, name: str, *, input: Any = None, session_id: str | None = None,
-         metadata: dict | None = None, tags: list[str] | None = None) -> Iterator[Any]:
+         metadata: dict | None = None, tags: list[str] | None = None,
+         parent_span_id: str | None = None) -> Iterator[Any]:
     """Root observation of a mission, pinned to a pre-generated trace_id."""
     if not enabled():
         yield _NoopObservation()
@@ -72,7 +73,8 @@ def root(trace_id: str, name: str, *, input: Any = None, session_id: str | None 
     from langfuse import propagate_attributes
 
     with _client.start_as_current_observation(
-        trace_context={"trace_id": trace_id}, name=name, as_type="agent", input=input,
+        trace_context={"trace_id": trace_id, **({"parent_span_id": parent_span_id} if parent_span_id else {})},
+        name=name, as_type="agent", input=input,
         metadata=metadata,
     ) as obs:
         with propagate_attributes(session_id=session_id, trace_name=name, tags=tags,
