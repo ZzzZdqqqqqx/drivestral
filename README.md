@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 The Hackathon : A few ground rules
 
 Timestral does the forecasting Mistral Large 4 decides what to forecast and what to do with the answer. Other models only as a baseline to beat
@@ -226,3 +227,23 @@ I would start by getting one Timestral forecast running against ClickHouse data 
 URLS
 https://drive.google.com/file/d/1759TH36c4YrkFFQEnxioRHeL0jH5EZPe/view?referrer=luma
 https://drive.google.com/file/d/1UM-GmE4JoqBNcMBjLyDxQYgOpx_VZwlu/view?referrer=luma
+=======
+# Drivestral
+
+Projet du hackathon **Ahead of Time** (Mistral × ClickHouse × Langfuse), Paris, 5 décembre 2026, track **Open (mobilité)**.
+
+**Sujet :** prévoir la demande Uber horaire sur les 262 zones de New York et recommander où pré-positionner les chauffeurs avant les pics.
+
+> Prévoir la demande Uber par zone avec **Timestral**, puis faire décider à des agents orchestrés par **Mistral Large 4** l'action qu'un opérateur prendrait, avec données et prévisions dans **ClickHouse** et chaque run tracé dans **Langfuse**.
+
+## Structure
+
+```
+docs/hackathon/   Brief officiel de l'événement (slides)
+CLAUDE.md         Contexte projet, règles et barème
+```
+
+## Construit pendant l'événement
+
+Tout le code de ce dépôt a été écrit le 5 décembre 2026 pendant le hackathon.
+>>>>>>> 7f40ae76060c10b1f83445c670bb8f2fa35dcc22
