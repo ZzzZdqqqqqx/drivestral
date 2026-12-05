@@ -3,6 +3,11 @@
 Projet du hackathon **Ahead of Time** (Mistral × ClickHouse × Langfuse), samedi 5 décembre 2026, Paris.
 **Track : OPEN TRACK, « Bring your own idea »**, axe mobilité, **demande Uber à New York**.
 Brief complet : `docs/hackathon/ahead-of-time-slides.pdf`.
+Plan de travail de l'équipe (architecture, backtest, schéma ClickHouse) : `docs/plan.md`.
+Traçabilité Langfuse (quoi tracer, comment, scores) : `docs/langfuse.md`. **À lire avant d'écrire du code d'agent.**
+
+> ⚠️ Limite des données : `uber_tlc_hourly` mesure la **demande** (courses), pas l'**offre** (chauffeurs disponibles). Toute recommandation de repositionnement repose sur une capacité **simulée**, et cette hypothèse doit être affichée explicitement.
+> ⚠️ Le planning de `docs/plan.md` suppose une fin à 18:00. La vraie limite est **16:00** : on compresse le planning en conséquence.
 
 ## Thèse de l'événement
 
