@@ -1,0 +1,6 @@
+# Phase 2 only: Timestral (the forecasting model) runs on PyTorch.
+# Not in pyproject.toml so the ingestion path stays light; install with
+#   pip install -r requirements-forecast.txt
+torch>=2.4
+safetensors>=0.4
+git+https://github.com/mistralai/timestral.git

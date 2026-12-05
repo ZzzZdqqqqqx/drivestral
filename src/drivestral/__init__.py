@@ -1,13 +1,29 @@
-"""Drivestral data layer: Uber TLC hourly demand -> ClickHouse."""
+"""Drivestral: Uber TLC hourly demand -> ClickHouse -> Timestral forecasts."""
 
-# Must be imported before polars (see drivestral/_compat.py).
+# Must be imported before polars/numpy (see drivestral/_compat.py).
 from drivestral import _compat  # noqa: F401
-from drivestral import ch, checks, config, hf_source, ingest, profile, queries, transform, verify
+from drivestral import (
+    backtest,
+    ch,
+    checks,
+    config,
+    forecast_store,
+    forecasting,
+    hf_source,
+    ingest,
+    profile,
+    queries,
+    transform,
+    verify,
+)
 
 __all__ = [
+    "backtest",
     "ch",
     "checks",
     "config",
+    "forecast_store",
+    "forecasting",
     "hf_source",
     "ingest",
     "profile",
@@ -16,4 +32,4 @@ __all__ = [
     "verify",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

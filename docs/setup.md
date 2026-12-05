@@ -15,16 +15,23 @@ works even without the editable install.
 
 ### Timestral (notebook 02)
 
-`requirements.txt` installs the `forecast` extra (`timestral` from GitHub, which pulls
-`torch`). On Linux, install the CPU wheel first or pip downloads multi-GB CUDA packages:
+Forecasting dependencies are kept out of the base install so ingestion stays light:
+
+```powershell
+pip install -r requirements-forecast.txt   # torch + safetensors + timestral from GitHub
+```
+
+On Linux, install the CPU wheel first or pip downloads multi-GB CUDA packages:
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements-forecast.txt
 ```
 
 Weights (`mistralai/Timestral-28M`, 111 MB; 209M is 837 MB) download to the HF cache on
-first use.
+first use. Measured on this machine (emulated x64 CPU, no GPU): model load 1 s once cached
+(10 s including the first download), 12 zones × 24 h in 0.4 s, and the full 14-origin
+backtest (4,032 scored points) in 5.2 s.
 
 ## 2. Credentials
 
