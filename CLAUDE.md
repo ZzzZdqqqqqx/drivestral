@@ -34,17 +34,27 @@ Target output (one sentence an operator would sign):
 | ClickHouse | Data, aggregations, all forecasts, all agent outputs | SQL does the heavy lifting. Never pull raw data into pandas to aggregate. |
 | Langfuse | Trace + score every run | One root trace per operator request; one span per agent; cost per run; ≥1 score. See `docs/langfuse.md`. |
 
-## Agents
+## Agents: forecast adapted to each question
 
 ```
-Orchestrator (Mistral Large 4): question → plan → delegate → final call
- 1. Data Agent        SQL on ClickHouse: select zones, pull history
- 2. Forecast Agent    Timestral → Q10/Q50/Q90 for 24 h + metadata
- 3. Evaluation Agent  backtest accuracy, uncertainty width, anomalies
- 4. Decision Agent    repositioning proposal + Q50/Q90 trade-off
- → Human approval     sandbox only; written to proposed_actions, status=pending
+Operator question
+ → Orchestrator (Mistral Large 4): question → ForecastSpec (structured JSON via function calling)
+      {zones | "all_active", context_start, as_of, horizon_h, granularity, quantiles}
+ 1. Data Agent        writes SQL from the spec → ClickHouse → series (bounded by as_of)
+ 2. Forecast Agent    Timestral on returned series → Q10/Q50/Q90 → forecasts table
+ 3. Evaluation Agent  interval width, anomalies, past accuracy on these zones
+ 4. Decision Agent    repositioning proposal + Q50 vs Q90 trade-off
+ → Human approval     sandbox only; proposed_actions, status=pending
 ```
-Agents **stop and ask** before any risky action. Nothing is dispatched for real.
+- Scope is a spec parameter, not fixed: "where will demand rise?" ⇒ `all_active` zones.
+- Agents **stop and ask** before any risky action. Nothing is dispatched for real.
+
+### Guardrails for agent-written SQL
+- Read-only ClickHouse user, allowlisted tables/views only, enforced `LIMIT` + query timeout.
+- **`as_of` is injected by code, not by the LLM**: every query is restricted to `ts < as_of` (parameterized view). This prevents holdout leakage.
+- Log every SQL string + row count to Langfuse and `agent_runs`.
+- Cache forecasts by spec hash and reuse them instead of calling Timestral again.
+- Check the resource pack: if Timestral is exposed as a ClickHouse function, Data + Forecast can be one query.
 
 ## ClickHouse schema (versioned in `sql/`)
 
@@ -52,7 +62,7 @@ Agents **stop and ask** before any risky action. Nothing is dispatched for real.
 |---|---|
 | `uber_tlc_hourly` | raw (provided) |
 | `hourly_zone_demand` | pickups per zone × hour |
-| `forecasts` | forecast_id, created_at, model (28M/209M), context_window, horizon, zone, ts, q10…q90 |
+| `forecasts` | forecast_id, trace_id, spec_hash, spec (JSON), created_at, model (28M/209M), context_window, horizon, zone, ts, q10…q90 |
 | `agent_runs` | trace_id, agent, input, output, created_at |
 | `backtest_results` | window, zone, pred, actual, MAE, WAPE, q90_coverage |
 | `proposed_actions` | trace_id, zone, vehicles, rationale, q50, q90, status |
@@ -61,6 +71,7 @@ Store the Langfuse `trace_id` in every agent and action row.
 
 ## Backtest (highest priority after first forecast)
 
+- **Question replay:** a fixed set of 10–20 operator questions (Langfuse dataset). Replay the full pipeline with `as_of` before the test window, then score against actuals (Langfuse experiment).
 - **Demo backtest:** context = 3 weeks hourly, forecast = next 24 h on an unseen window. Metrics: MAE, WAPE, Q90 coverage. Compare against the seasonal naive baseline. Report misses honestly.
 - **Holdout:** a separate untouched period. Never tune on it.
 - Push metrics as Langfuse scores (`backtest_wape`, `q90_coverage`).
