@@ -1,0 +1,36 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-display, Inter); color: var(--color-ink, #111);
+      background-color: var(--color-ground, #f3f3f0);
+      background-image: linear-gradient(#dfdfd9 2px, transparent 2px), linear-gradient(90deg, #dfdfd9 2px, transparent 2px);
+      background-size: 60px 60px; }
+    .zn-box { position: absolute; height: 180px; background: var(--color-accent, #f7b500); transform-origin: left center; }
+    .zn-txt { position: absolute; font-size: 150px; font-weight: 700; letter-spacing: -0.04em; line-height: 180px; padding: 0 30px; white-space: nowrap; }
+    .zn-px { position: absolute; width: 60px; height: 60px; background: var(--color-accent, #f7b500); }
+  </style>
+  <div id="root" data-composition-id="zones" data-width="1920" data-height="1080" data-layout-allow-overlap>
+    <div id="zn-b1" class="zn-box" style="left:180px; top:180px; width:780px;"></div>
+    <div id="zn-t1" class="zn-txt" style="left:180px; top:180px;">Forecast</div>
+    <div id="zn-b2" class="zn-box" style="left:1080px; top:450px; width:540px;"></div>
+    <div id="zn-t2" class="zn-txt" style="left:1080px; top:450px;">262</div>
+    <div id="zn-b3" class="zn-box" style="left:300px; top:720px; width:960px;"></div>
+    <div id="zn-t3" class="zn-txt" style="left:300px; top:720px;">NYC zones</div>
+    <div id="zn-p1" class="zn-px" style="left:1020px; top:240px;"></div>
+    <div id="zn-p2" class="zn-px" style="left:1680px; top:540px;"></div>
+    <div id="zn-p3" class="zn-px" style="left:1320px; top:780px;"></div>
+    <div id="zn-p4" class="zn-px" style="left:120px; top:480px;"></div>
+    <div id="zn-p5" class="zn-px" style="left:840px; top:600px; background:#111;"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    [["1", 0], ["2", 0.18], ["3", 0.36]].forEach(([n, t]) => {
+      tl.fromTo("#zn-b" + n, { scaleX: 0 }, { scaleX: 1, duration: 0.25, ease: "power4.out" }, t);
+      tl.fromTo("#zn-t" + n, { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.25, ease: "power3.out" }, t + 0.08);
+    });
+    ["#zn-p1", "#zn-p2", "#zn-p3", "#zn-p4", "#zn-p5"].forEach((s, i) => {
+      tl.fromTo(s, { scale: 0 }, { scale: 1, duration: 0.1, ease: "power2.out" }, 0.3 + i * 0.09);
+    });
+    tl.fromTo("#root", { x: 0 }, { x: 0, duration: 2.05 }, 0);
+    window.__timelines["zones"] = tl;
+  </script>
+</template>

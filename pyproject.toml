@@ -23,5 +23,14 @@ forecast = [
     "timestral @ git+https://github.com/mistralai/timestral.git",
 ]
 
+# Phase 3: multi-agent API (FastAPI + Mistral Large 4 + Langfuse)
+api = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "mistralai>=1.9",
+    "langfuse>=3.0",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]

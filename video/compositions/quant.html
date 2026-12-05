@@ -1,0 +1,37 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-display, Inter); color: var(--color-ink, #111);
+      background-color: var(--color-ground, #f3f3f0);
+      background-image: linear-gradient(#dfdfd9 2px, transparent 2px), linear-gradient(90deg, #dfdfd9 2px, transparent 2px);
+      background-size: 60px 60px; }
+    #qt-card { position: absolute; left: 480px; top: 360px; width: 960px; height: 360px; background: #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+    .qt-corner { position: absolute; width: 22px; height: 22px; }
+    .qt-corner::before, .qt-corner::after { content: ""; position: absolute; background: var(--color-accent, #f7b500); }
+    .qt-corner::before { left: 10px; top: 0; width: 2px; height: 22px; }
+    .qt-corner::after { top: 10px; left: 0; height: 2px; width: 22px; }
+    #qt-l1 { font-size: 72px; font-weight: 700; letter-spacing: -0.035em; }
+    #qt-l2 { font-size: 72px; font-weight: 700; letter-spacing: -0.02em; display: flex; gap: 28px; align-items: center; }
+    .qt-q { padding: 4px 18px; }
+    #qt-q50 { background: var(--color-accent, #f7b500); }
+    .qt-dot { color: #95958f; }
+  </style>
+  <div id="root" data-composition-id="quant" data-width="1920" data-height="1080">
+    <div class="qt-corner" style="left:469px; top:349px;"></div>
+    <div class="qt-corner" style="left:1429px; top:349px;"></div>
+    <div class="qt-corner" style="left:469px; top:709px;"></div>
+    <div class="qt-corner" style="left:1429px; top:709px;"></div>
+    <div id="qt-card">
+      <div id="qt-l1">Every zone, every hour</div>
+      <div id="qt-l2"><span id="qt-q10" class="qt-q">Q10</span><span class="qt-dot">·</span><span id="qt-q50" class="qt-q">Q50</span><span class="qt-dot">·</span><span id="qt-q90" class="qt-q">Q90</span></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#qt-card", { scaleY: 0.3, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 0.22, ease: "power4.out" }, 0);
+    tl.fromTo("#qt-l1", { y: 24, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power3.out" }, 0.1);
+    tl.fromTo(["#qt-q10", "#qt-q50", "#qt-q90"], { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.22, ease: "power3.out", stagger: 0.1 }, 0.35);
+    tl.fromTo("#qt-q50", { backgroundColor: "rgba(247,181,0,0)" }, { backgroundColor: "rgba(247,181,0,1)", duration: 0.15 }, 0.8);
+    window.__timelines["quant"] = tl;
+  </script>
+</template>

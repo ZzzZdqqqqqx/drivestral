@@ -1,0 +1,42 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-display, Inter); color: var(--color-ink, #111); }
+    .ou-shot { position: absolute; inset: 0; }
+    #ou-s1 { background: #fff; }
+    #ou-thesis { position: absolute; left: 0; right: 0; top: 470px; text-align: center; font-size: 104px; font-weight: 700; letter-spacing: -0.04em; }
+    #ou-hl { position: relative; isolation: isolate; display: inline-block; padding: 0 16px; }
+    #ou-hlbg { position: absolute; inset: 6px 0; background: var(--color-accent, #f7b500); transform-origin: left center; z-index: -1; }
+    #ou-s2 { background: var(--color-accent, #f7b500); }
+    #ou-top { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-family: "IBM Plex Mono", monospace; font-size: 28px; letter-spacing: 0.1em; opacity: 0.7; }
+    #ou-mark { position: absolute; left: 0; right: 0; top: 460px; display: flex; align-items: center; justify-content: center; gap: 36px; }
+    #ou-glyph { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); gap: 6px; }
+    .ou-c { background: var(--color-ink, #111); }
+    .ou-c.o { background: transparent; }
+    #ou-word { font-size: 150px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; }
+  </style>
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div id="ou-s1" class="ou-shot clip" data-start="0" data-duration="1.25">
+      <div id="ou-thesis">Forecast, then <span id="ou-hl"><span id="ou-hlbg"></span>prescribe.</span></div>
+    </div>
+    <div id="ou-s2" class="ou-shot clip" data-start="1.25" data-duration="1.4375">
+      <div id="ou-top">AHEAD OF TIME · MISTRAL × CLICKHOUSE × LANGFUSE · PARIS 2026</div>
+      <div id="ou-mark">
+        <div id="ou-glyph">
+          <div class="ou-c"></div><div class="ou-c o"></div><div class="ou-c"></div>
+          <div class="ou-c o"></div><div class="ou-c"></div><div class="ou-c"></div>
+          <div class="ou-c"></div><div class="ou-c o"></div><div class="ou-c"></div>
+        </div>
+        <div id="ou-word">Drivestral</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ou-thesis", { y: 30, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power3.out" }, 0);
+    tl.fromTo("#ou-hlbg", { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.inOut" }, 0.4);
+    tl.fromTo("#ou-glyph .ou-c", { scale: 0 }, { scale: 1, duration: 0.12, ease: "power2.out", stagger: 0.03 }, 1.25);
+    tl.fromTo("#ou-word", { x: 30, opacity: 0, filter: "blur(10px)" }, { x: 0, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power3.out" }, 1.32);
+    tl.fromTo("#ou-top", { opacity: 0 }, { opacity: 0.7, duration: 0.3 }, 1.35);
+    window.__timelines["outro"] = tl;
+  </script>
+</template>

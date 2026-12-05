@@ -1,0 +1,68 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+  {"id":"color-ground","type":"color","label":"Light ground","default":"#F3F3F0"},
+  {"id":"color-dark","type":"color","label":"Dark ground","default":"#0B0B0B"},
+  {"id":"color-ink","type":"color","label":"Ink","default":"#111111"},
+  {"id":"color-accent","type":"color","label":"Accent (NYC cab yellow)","default":"#F7B500"},
+  {"id":"font-display","type":"string","label":"Display font","default":"Inter"}
+]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --color-ground: #f3f3f0;
+        --color-dark: #0b0b0b;
+        --color-ink: #111111;
+        --color-accent: #f7b500;
+        --font-display: Inter;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-dark);
+      }
+      #root {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        font-family: var(--font-display);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="22.1875"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="intro" data-composition-id="intro" data-composition-src="compositions/intro.html" data-start="0" data-duration="3.25" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="stack" data-composition-id="stack" data-composition-src="compositions/stack.html" data-start="3.25" data-duration="2.916666" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="zones" data-composition-id="zones" data-composition-src="compositions/zones.html" data-start="6.166666" data-duration="2.083334" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="rows" data-composition-id="rows" data-composition-src="compositions/rows.html" data-start="8.25" data-duration="2.083333" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="quant" data-composition-id="quant" data-composition-src="compositions/quant.html" data-start="10.333333" data-duration="1.666667" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="agents" data-composition-id="agents" data-composition-src="compositions/agents.html" data-start="12" data-duration="4.333333" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="approve" data-composition-id="approve" data-composition-src="compositions/approve.html" data-start="16.333333" data-duration="3.166667" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html" data-start="19.5" data-duration="2.6875" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <audio id="soundtrack" src="assets/soundtrack.mp4" data-start="0" data-duration="22.1875" data-track-index="2" data-volume="1"></audio>
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

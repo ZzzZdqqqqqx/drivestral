@@ -78,3 +78,32 @@ The dataset is 1.1M rows of integer counts. Polars keeps the reshape at a few
 seconds and avoids a copy-heavy `explode` on nested lists. Every aggregation the
 notebook shows is also expressible in ClickHouse SQL, which is where the heavy
 lifting belongs.
+
+## 5. Multi-agent API + UI (phase 3)
+
+```bash
+uv pip install --python .venv/bin/python -e ".[forecast,api]"
+# .env additions (secrets stay in .env):
+#   MISTRAL_API_KEY=...            required for live LLM agents (else rule-based fallback, flagged in UI/traces)
+#   MISTRAL_MODEL=mistral-large-latest       orchestrator (Mistral Large 4 id from the event)
+#   MISTRAL_AGENT_MODEL=...        optional, sub-agents (defaults to MISTRAL_MODEL)
+#   MISTRAL_PRICE_INPUT_PER_M=0.5  MISTRAL_PRICE_OUTPUT_PER_M=1.5   USD / 1M tokens, for cost per run
+#   LANGFUSE_PUBLIC_KEY=pk-lf-...  LANGFUSE_SECRET_KEY=sk-lf-...  LANGFUSE_HOST=https://cloud.langfuse.com
+#   SIM_TRIPS_PER_VEHICLE_H=2.5    SIM_COST_PER_REPOSITION_USD=12  simulated supply assumptions
+.venv/bin/uvicorn drivestral.api.main:app --port 8000     # applies sql/003_orchestration.sql at startup
+cd app && npm install && npx astro dev --port 4321          # PUBLIC_API defaults to http://localhost:8000
+```
+
+Mission flow (`src/drivestral/agents/orchestrator.py`), one Langfuse trace per mission:
+
+| Step | Agent | Intelligence | Writes |
+|---|---|---|---|
+| 1 | Orchestrator plan | Mistral Large 4, function call → `ForecastSpec` (`as_of` injected by code) | `agent_runs` |
+| 2 | Data Agent | guarded SQL tools, `ts < as_of`, allowlist, readonly, timeout | `agent_runs` (SQL + rows) |
+| 3 | Forecast Agent | Timestral multivariate, cached by `spec_hash`; anomaly score = last 24 h vs Timestral Q10–Q90 | `forecasts` (`run_label='mission'`) |
+| 4 | Evaluation Agent | rule floor + Mistral narrative (may escalate, never de-escalate) | `agent_runs` |
+| 5 | Orchestrator gate | Mistral proposes proceed/escalate/stop; code forces escalate on high risk | `agent_runs` |
+| 6 | Decision Agent | simulated Q50 vs Q90 plans; Mistral picks one + writes the operator sentence; code validates | `proposed_actions` (`pending_approval`) |
+| 7 | Post-hoc scoring | actuals joined in SQL **after** the decision is stored; never shown to an LLM | `agent_evaluations`, Langfuse scores |
+
+Approvals: `POST /api/approvals/{id}` → status + Langfuse `operator_approval` score. Sandbox only.

@@ -1,0 +1,96 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-display, Inter); }
+    .in-grid {
+      position: absolute; inset: 0;
+      background-color: var(--color-ground, #f3f3f0);
+      background-image: linear-gradient(#dfdfd9 2px, transparent 2px), linear-gradient(90deg, #dfdfd9 2px, transparent 2px);
+      background-size: 60px 60px;
+    }
+    .in-shot { position: absolute; inset: 0; }
+    .in-px { position: absolute; width: 60px; height: 60px; }
+    .in-px.y { background: var(--color-accent, #f7b500); }
+    .in-px.k { background: var(--color-ink, #111); }
+    .in-px.h { background: repeating-linear-gradient(45deg, var(--color-accent, #f7b500) 0 6px, transparent 6px 12px); }
+    .in-px.g { background: #d6d6d0; }
+    #in-cluster { position: absolute; inset: 0; transform-origin: 990px 570px; }
+    #in-wordmark { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 28px; white-space: nowrap; }
+    #in-glyph { display: grid; grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); gap: 5px; }
+    .in-gc { background: var(--color-ink, #111); }
+    .in-gc.o { background: transparent; }
+    #in-word { font-size: 120px; font-weight: 700; letter-spacing: -0.045em; line-height: 1; color: var(--color-ink, #111); }
+    .in-logo { position: absolute; width: 52px; height: 52px; background: var(--color-ink, #111); }
+    #in-card {
+      position: absolute; left: 660px; top: 420px; width: 600px; height: 240px;
+      background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .in-line { font-size: 64px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; color: var(--color-ink, #111); }
+  </style>
+  <div id="root" data-composition-id="intro" data-width="1920" data-height="1080">
+    <div class="in-grid"></div>
+    <div id="in-s1" class="in-shot clip" data-start="0" data-duration="1.791666" data-layout-allow-overlap>
+      <div id="in-cluster" data-layout-ignore></div>
+    </div>
+    <div id="in-s2" class="in-shot clip" data-start="1.791666" data-duration="1.458334" data-layout-allow-overlap>
+      <div id="in-scatter" data-layout-ignore></div>
+      <div id="in-card">
+        <div id="in-l1" class="in-line">Introducing</div>
+        <div id="in-l2" class="in-line">Drivestral</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      // Deterministic pixel layouts (grid cells of 60px). Cluster = a "hot zone" ring.
+      const cluster = document.getElementById("in-cluster");
+      const ring = [];
+      const cx = 16, cy = 9; // cell coords of centre (960/60, 540/60)
+      // wide ring so the end-card wordmark fits inside
+      for (let dx = -8; dx <= 8; dx++) for (let dy = -4; dy <= 4; dy++) {
+        const r = Math.max(Math.abs(dx) - 4, Math.abs(dy));
+        if (r === 3 || (r === 4 && (dx + dy) % 3 === 0) || false) {
+          const kind = r === 1 ? "k" : r === 4 ? "h" : ((dx * 7 + dy * 3) % 5 === 0 ? "g" : "y");
+          ring.push({ x: cx + dx, y: cy + dy, kind, r });
+        }
+      }
+      ring.forEach((p, i) => {
+        const d = document.createElement("div");
+        d.className = "in-px " + p.kind; d.id = "in-c" + i;
+        d.style.left = p.x * 60 + "px"; d.style.top = p.y * 60 + "px";
+        cluster.appendChild(d);
+      });
+      // End-card wordmark (same mark + word as the outro), crisp from frame 0
+      const wm = document.createElement("div");
+      wm.id = "in-wordmark";
+      wm.style.left = cx * 60 + 30 + "px"; wm.style.top = cy * 60 + 30 + "px";
+      wm.innerHTML = '<div id="in-glyph">' + [1,0,1,0,1,1,1,0,1].map(v => '<div class="in-gc' + (v ? '' : ' o') + '"></div>').join('') + '</div><div id="in-word">Drivestral</div>';
+      cluster.appendChild(wm);
+      const scatter = document.getElementById("in-scatter");
+      const sc = [[3,2,"y"],[5,3,"g"],[26,2,"y"],[28,4,"k"],[2,13,"k"],[4,15,"y"],[27,14,"y"],[29,12,"g"],[9,5,"y"],[22,13,"y"],[13,15,"g"],[19,3,"g"]];
+      sc.forEach((p, i) => {
+        const d = document.createElement("div");
+        d.className = "in-px " + p[2]; d.id = "in-s" + i;
+        d.style.left = p[0] * 60 + "px"; d.style.top = p[1] * 60 + "px";
+        scatter.appendChild(d);
+      });
+
+      const tl = gsap.timeline({ paused: true });
+      const cells = cluster.querySelectorAll(".in-px");
+      // pop in by ring distance, outer first
+      cells.forEach((c, i) => {
+        const r = ring[i].r;
+        tl.fromTo(c, { scale: 0 }, { scale: 1, duration: 0.12, ease: "power3.out" }, 0.05 + (4 - r) * 0.12 + (i % 4) * 0.025);
+      });
+      tl.fromTo(cluster, { scale: 0.9 }, { scale: 1.25, duration: 1.75, ease: "none" }, 0);
+      // shot 2
+      tl.fromTo("#in-card", { scaleX: 0.2, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.25, ease: "power4.out" }, 1.8);
+      tl.fromTo("#in-l1", { y: 30, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power3.out" }, 1.95);
+      tl.fromTo("#in-l2", { y: 30, opacity: 0, filter: "blur(10px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power3.out" }, 2.05);
+      scatter.querySelectorAll(".in-px").forEach((c, i) => {
+        tl.fromTo(c, { scale: 0 }, { scale: 1, duration: 0.1, ease: "power2.out" }, 1.85 + i * 0.05);
+      });
+      tl.fromTo("#in-scatter", { x: 0 }, { x: -30, duration: 1.5, ease: "none" }, 1.8);
+      window.__timelines["intro"] = tl;
+    })();
+  </script>
+</template>
