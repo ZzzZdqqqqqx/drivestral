@@ -160,17 +160,33 @@
   .dv-hatch { background: repeating-linear-gradient(45deg, var(--dv-accent) 0 5px, transparent 5px 10px); }
 }
 
-@keyframes dv-rise { from { transform: translateY(18px); opacity: 0; filter: blur(8px); } to { transform: none; opacity: 1; filter: none; } }
-@keyframes dv-pop { from { transform: scale(0); } to { transform: scale(1); } }
+/* Motion (Emil Kowalski's rules): strong ease-out, UI under 250 ms, no blur, never from scale(0). */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+@keyframes dv-rise { from { transform: translateY(6px); opacity: 0; } }
+@keyframes dv-pop-in { from { transform: scale(0.9); opacity: 0; } }
 @keyframes dv-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes dv-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes dv-collapse-down { from { height: 0; opacity: 0; } to { height: var(--radix-collapsible-content-height); opacity: 1; } }
+@keyframes dv-collapse-up { from { height: var(--radix-collapsible-content-height); opacity: 1; } to { height: 0; opacity: 0; } }
+@keyframes dv-pop { from { transform: scale(0.97); opacity: 0; } }
 
 @layer utilities {
-  .rise-in { animation: dv-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
-  .pop-in { animation: dv-pop 0.22s cubic-bezier(0.3, 1.5, 0.5, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
-  .wipe-in { animation: dv-wipe 1s cubic-bezier(0.6, 0, 0.3, 1) both; }
+  /* One-shot entrances. Stagger via --i: short, non-uniform gaps, capped. */
+  .rise-in { animation: dv-rise 240ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 6) * 45ms); }
+  .pop-in { animation: dv-pop-in 200ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 40) * 12ms); }
+  .wipe-in { animation: dv-wipe 700ms var(--ease-in-out) both; }
   .pulse-dot { animation: dv-pulse 1s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .rise-in, .pop-in, .wipe-in, .pulse-dot { animation: none; } }
+  .dv-pop { transform-origin: var(--radix-select-content-transform-origin, top left); animation: dv-pop 150ms var(--ease-out); }
+  [data-slot="collapsible-content"] { overflow: hidden; }
+  [data-slot="collapsible-content"][data-state="open"] { animation: dv-collapse-down 220ms var(--ease-out); }
+  [data-slot="collapsible-content"][data-state="closed"] { animation: dv-collapse-up 160ms var(--ease-out); }
+  @media (prefers-reduced-motion: reduce) {
+    .rise-in, .pop-in, .wipe-in, .dv-pop, [data-slot="collapsible-content"] { animation: none !important; }
+    .pulse-dot { animation-duration: 2s; }
+  }
 }
 
 /* mapcn (shadcn map registry) */

@@ -1,34 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUp, Brain, ChevronDown, Database, ExternalLink, GitBranch, LineChart, Loader2, Route, ShieldCheck, Sparkles, Truck,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUp, Check, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { num } from "@/lib/api";
+import { day, hh, num } from "@/lib/api";
 import { busy, type AgentEvent, type MissionInput, type MissionView } from "@/lib/mission";
 
-/* Tool name → friendly label + icon (Foliofox's label map, applied to our agents). */
-const TOOLS: Record<number, { label: string; agent: string; icon: any }> = {
-  1: { label: "Planning the mission", agent: "Orchestrator · Mistral Large 4", icon: Route },
-  2: { label: "Querying demand history", agent: "Data Agent · ClickHouse", icon: Database },
-  3: { label: "Forecasting the next 24 h", agent: "Forecast Agent · Timestral", icon: LineChart },
-  4: { label: "Checking forecast reliability", agent: "Evaluation Agent", icon: ShieldCheck },
-  5: { label: "Deciding whether to proceed", agent: "Orchestrator gate", icon: GitBranch },
-  6: { label: "Drafting the repositioning plan", agent: "Decision Agent", icon: Truck },
-};
+/* Each agent, as the operator should read it. */
+const STEPS = [
+  { step: 1, label: "Understand the question", who: "Orchestrator · Mistral Large 4" },
+  { step: 2, label: "Pull demand history", who: "Data Agent · ClickHouse" },
+  { step: 3, label: "Forecast the next 24 hours", who: "Forecast Agent · Timestral" },
+  { step: 4, label: "Check how reliable it is", who: "Evaluation Agent · Mistral Large 4" },
+  { step: 5, label: "Decide whether to go on", who: "Orchestrator · Mistral Large 4" },
+  { step: 6, label: "Draft the repositioning plan", who: "Decision Agent · Mistral Large 4" },
+];
 
-const BADGE: Record<string, { text: string; cls: string }> = {
-  running: { text: "Running", cls: "bg-panel-line text-[#d6d6d6]" },
-  completed: { text: "Done", cls: "bg-positive/20 text-[#7ee2a8]" },
-  warning: { text: "Warning", cls: "bg-cab/20 text-cab" },
-  awaiting_approval: { text: "Needs approval", cls: "bg-cab text-ink" },
-  stopped: { text: "Stopped", cls: "bg-negative/25 text-[#ffb4b4]" },
-  failed: { text: "Error", cls: "bg-negative/25 text-[#ffb4b4]" },
-};
-
-const PRESETS = [
-  { label: "Sat 27 Jun", as_of: "2015-06-27T00:00:00Z" },
-  { label: "Thu 18 Jun", as_of: "2015-06-18T00:00:00Z" },
-  { label: "Fri 19 Jun", as_of: "2015-06-19T00:00:00Z" },
+export const SCENARIOS = [
+  { as_of: "2015-06-27T00:00:00Z", label: "Sat 27 Jun 2015", note: "demand shock" },
+  { as_of: "2015-06-18T00:00:00Z", label: "Thu 18 Jun 2015", note: "normal day" },
+  { as_of: "2015-06-19T00:00:00Z", label: "Fri 19 Jun 2015", note: "weekend eve" },
 ];
 
 export const SUGGESTIONS = [
@@ -40,153 +34,188 @@ export const SUGGESTIONS = [
 export default function MissionChat({ view, onAsk, asOf, setAsOf, className }: {
   view: MissionView; onAsk: (i: MissionInput) => void; asOf: string; setAsOf: (s: string) => void; className?: string;
 }) {
+  const [fleet, setFleet] = useState(300);
+  const [model, setModel] = useState("28M");
   const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }); },
-    [view.events.length, view.decision, view.status]);
+  const working = busy(view);
   const started = view.status !== "idle";
+  const ask = (question: string) => onAsk({ question, as_of: asOf, fleet_available: fleet, model_size: model });
+
+  useEffect(() => {   // follow progress; once the answer lands, show its top (the key figures)
+    const el = scroller.current;
+    if (!el) return;
+    const t = setTimeout(() => {   // after the step list has collapsed (220 ms)
+      const card = el.querySelector<HTMLElement>("[data-answer]");
+      el.scrollTo({ top: card ? card.offsetTop - 16 : el.scrollHeight, behavior: "smooth" });
+    }, 380);
+    return () => clearTimeout(t);
+  }, [view.events.length, !!view.decision, view.status]);
 
   return (
-    <div className={cn("dv-panel flex min-h-0 flex-col overflow-hidden", className)}>
-      <div className="flex items-center justify-between gap-2 border-b border-panel-line px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-7 items-center justify-center rounded-[8px] bg-cab text-ink"><Sparkles className="size-4" /></span>
-          <span className="text-[15px] font-bold">Fleet copilot</span>
-        </div>
-        <span className="rounded-full bg-panel-row px-3 py-1 font-mono text-[11px] text-panel-muted">Mistral Large 4 · orchestrator</span>
-      </div>
+    <section aria-label="Copilot" className={cn("flex min-h-0 flex-col border border-ink/15 bg-paper", className)}>
+      <header className="flex h-12 flex-none items-center gap-2.5 border-b border-ink/10 px-4">
+        <span className="grid grid-cols-3 gap-[2px]" aria-hidden>
+          {[1, 0, 1, 0, 1, 1, 1, 0, 1].map((on, i) => <span key={i} className={cn("size-[4px]", on ? "bg-ink" : "")} />)}
+        </span>
+        <span className="text-[15px] font-bold tracking-[-0.02em]">Copilot</span>
+        <span className="ml-auto flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+          <span className={cn("size-1.5", working ? "pulse-dot bg-cab" : "bg-positive")} />
+          {working ? "Working…" : "Mistral Large 4"}
+        </span>
+      </header>
 
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
-        {!started ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-[15px] leading-relaxed text-[#d6d6d6]">Ask about tomorrow. I plan the work, query ClickHouse, forecast every zone with Timestral, check how reliable it is, then propose where to send vehicles. Nothing ships until you approve.</p>
-            <div className="flex flex-col gap-2">
-              {SUGGESTIONS.map((q) => (
-                <button key={q} onClick={() => onAsk({ question: q, as_of: asOf, fleet_available: 300, model_size: "28M" })}
-                  className="rounded-[14px] border border-panel-line bg-panel-row px-4 py-3 text-left text-[14px] text-white transition-colors hover:border-cab">
-                  {q}
-                </button>
-              ))}
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+        {!started ? <EmptyState onAsk={ask} /> : (
+          <div className="flex flex-col gap-5 px-4 py-5">
+            <div className="rise-in">
+              <div className="dv-kicker text-[10px] text-muted-foreground">You asked</div>
+              <p className="mt-1 border-l-[3px] border-cab pl-3 text-[17px] leading-snug font-semibold tracking-[-0.01em]">{view.question}</p>
             </div>
+            <Progress view={view} />
+            <Outcome view={view} />
           </div>
-        ) : (
-          <>
-            <div className="rise-in ml-auto max-w-[88%] rounded-[18px] rounded-br-[4px] bg-cab px-4 py-3 text-[15px] font-semibold text-ink">{view.question}</div>
-            <AssistantTurn view={view} />
-          </>
         )}
       </div>
 
-      <ChatInput disabled={busy(view)} onAsk={onAsk} asOf={asOf} setAsOf={setAsOf} />
+      <Composer disabled={working} onAsk={ask} asOf={asOf} setAsOf={setAsOf}
+        fleet={fleet} setFleet={setFleet} model={model} setModel={setModel} />
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ empty */
+
+function EmptyState({ onAsk }: { onAsk: (q: string) => void }) {
+  return (
+    <div className="flex flex-col gap-6 px-4 py-5">
+      <div>
+        <h2 className="text-heading">What should the fleet prepare for?</h2>
+        <p className="mt-1.5 text-body-sm text-muted-foreground">
+          Ask in plain words. The copilot forecasts tomorrow's demand for every zone, checks how much to trust it,
+          and proposes where to send idle vehicles. Nothing moves until you approve.
+        </p>
+      </div>
+      <div>
+        <div className="dv-kicker mb-2 text-[10px] text-muted-foreground">Try</div>
+        <ul className="border-t border-ink/10">
+          {SUGGESTIONS.map((q) => (
+            <li key={q} className="border-b border-ink/10">
+              <button onClick={() => onAsk(q)}
+                className="group flex w-full items-center gap-3 py-3 text-left text-body-sm font-medium transition-colors duration-150 hover:bg-cab/15 active:scale-[0.99]">
+                <span className="flex-1 pl-1">{q}</span>
+                <ArrowRight className="mr-1 size-4 text-ink/30 transition-transform duration-150 ease-[var(--ease-out)] group-hover:translate-x-0.5 group-hover:text-ink" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
 
-function AssistantTurn({ view }: { view: MissionView }) {
-  const steps = view.events.filter((e) => e.step < 99).sort((a, b) => a.step - b.step);
-  const live = busy(view);
-  const plan = steps.find((e) => e.step === 1);
-  const terminal = view.events.find((e) => e.step === 99);
-  const sources = steps.reduce((n, e) => n + (e.detail?.sql?.length ?? 0), 0) + (steps.some((e) => e.step === 3 && e.status !== "running") ? 2 : 0);
+/* ------------------------------------------------------------------ progress */
+
+function Progress({ view }: { view: MissionView }) {
+  const working = busy(view);
+  const by = new Map<number, AgentEvent>(view.events.filter((e) => e.step < 99).map((e) => [e.step, e]));
+  const done = [...by.values()].filter((e) => e.status !== "running");
+  const sql = done.reduce((n, e) => n + (e.detail?.sql?.length ?? 0), 0);
   const [open, setOpen] = useState(true);
-  useEffect(() => { if (!live) setOpen(false); }, [live]);
-  const nextStep = live ? (steps.length ? Math.max(...steps.map((s) => s.step)) + (steps.every((s) => s.status !== "running") ? 1 : 0) : 1) : null;
+  useEffect(() => { setOpen(working); }, [working]);
+  const current = working ? STEPS.find((s) => !by.has(s.step) || by.get(s.step)!.status === "running") : undefined;
 
   return (
-    <div className="flex flex-col gap-3">
-      {plan?.detail?.reasoning ? <Thought seconds={plan.detail.thought_s} text={plan.detail.reasoning} />
-        : live && !plan && <div className="flex items-center gap-2 text-[13px] text-panel-muted"><Brain className="pulse-dot size-4" />Thinking…</div>}
-
-      {steps.length > 0 && (
-        <div className="rounded-[16px] border border-panel-line bg-panel-row/60">
-          <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-3 text-left text-[13px] font-semibold text-[#e6e6e6]">
-            {live ? <Loader2 className="size-4 animate-spin text-cab" /> : <Database className="size-4 text-cab" />}
-            <span>{live ? "Analysing" : "Analysed"} {sources} data source{sources === 1 ? "" : "s"} · {steps.filter((s) => s.status !== "running").length} steps</span>
-            <ChevronDown className={cn("ml-auto size-4 text-panel-muted transition-transform", open && "rotate-180")} />
-          </button>
-          {open && (
-            <ul className="flex flex-col gap-1 px-2 pb-2">
-              {steps.map((e) => <ToolRow key={e.step} e={e} />)}
-              {nextStep && nextStep <= 6 && !steps.some((s) => s.step === nextStep) && !terminal && (
-                <ToolRow e={{ step: nextStep, agent: "", status: "running", summary: "", detail: {}, at: "" }} />
-              )}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {terminal && <p className={cn("rounded-[14px] px-4 py-3 text-[14px]", terminal.status === "failed" ? "bg-negative/20 text-[#ffb4b4]" : "bg-cab/15 text-cab")}>{terminal.summary}</p>}
-
-      {view.decision && <Answer view={view} />}
-    </div>
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 text-left">
+        <span className="dv-kicker text-[10px] text-muted-foreground">Copilot</span>
+        <span className="text-label font-semibold">
+          {working ? (current ? `${current.label}…` : "Starting…") : `Worked through ${done.length} steps`}
+        </span>
+        <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+          {!working && `${sql} queries${view.latency_s != null ? ` · ${Math.round(view.latency_s)} s` : ""}`}
+        </span>
+        <ChevronRight className="size-3.5 text-muted-foreground transition-transform duration-200 ease-[var(--ease-out)] group-data-[state=open]:rotate-90" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ol className="mt-3 flex flex-col">
+          {STEPS.map((s, i) => <Step key={s.step} meta={s} e={by.get(s.step)} active={current?.step === s.step} last={i === STEPS.length - 1} />)}
+        </ol>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
-function ToolRow({ e }: { e: AgentEvent }) {
-  const t = TOOLS[e.step] ?? { label: e.agent, agent: e.agent, icon: Database };
-  const [open, setOpen] = useState(false);
-  const Icon = t.icon;
-  const b = BADGE[e.status] ?? BADGE.completed;
-  const d = e.detail || {};
-  const expandable = e.status !== "running";
+function Step({ meta, e, active, last }: { meta: (typeof STEPS)[number]; e?: AgentEvent; active: boolean; last: boolean }) {
+  const status = e?.status === "running" || (!e && active) ? "running" : e?.status ?? "pending";
+  const d = e?.detail ?? {};
+  const finished = status !== "running" && status !== "pending";
+  const warn = status === "warning" || status === "awaiting_approval";
+  const bad = status === "failed" || status === "stopped";
+
+  const marker = (
+    <span className={cn("relative z-10 flex size-5 flex-none items-center justify-center text-[10px] font-black",
+      status === "pending" && "border border-ink/20 bg-paper text-ink/30",
+      status === "running" && "bg-cab text-ink",
+      finished && !warn && !bad && "bg-ink text-white",
+      warn && "bg-cab text-ink", bad && "bg-negative text-white")}>
+      {status === "running" ? <Loader2 className="size-3 animate-spin" />
+        : warn ? "!" : bad ? "×" : finished ? <Check className="size-3" strokeWidth={3} /> : meta.step}
+    </span>
+  );
+
+  const head = (
+    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className={cn("truncate text-body-sm font-semibold", status === "pending" && "text-ink/35")}>{meta.label}</span>
+      {warn && <span className="font-mono text-[10px] font-medium text-[#9a7000] uppercase">{status === "awaiting_approval" ? "needs you" : "flagged"}</span>}
+      <span className="ml-auto flex-none font-mono text-[11px] text-muted-foreground">{finished && d.latency_s != null ? `${d.latency_s}s` : ""}</span>
+    </span>
+  );
+
   return (
-    <li className="rise-in rounded-[12px] hover:bg-panel-row">
-      <button disabled={!expandable} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-2.5 py-2 text-left">
-        <span className="flex size-8 flex-none items-center justify-center rounded-[9px] bg-panel-line">
-          {e.status === "running" ? <Loader2 className="size-4 animate-spin text-cab" /> : <Icon className="size-4 text-cab" />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold text-white">{t.label}</span>
-          <span className="block truncate font-mono text-[11px] text-panel-muted">{t.agent}{d.latency_s != null && ` · ${d.latency_s}s`}{d.cost_usd > 0 && ` · $${d.cost_usd.toFixed(4)}`}</span>
-        </span>
-        <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", b.cls)}>{b.text}</span>
-        {expandable && <ChevronDown className={cn("size-3.5 flex-none text-panel-muted transition-transform", open && "rotate-180")} />}
-      </button>
-      {open && (
-        <div className="rise-in flex flex-col gap-2 px-3 pb-3 pl-[52px]">
-          <p className="text-[13px] leading-snug text-[#e6e6e6]">{e.summary}</p>
-          {d.reasoning && <Thought seconds={d.thought_s} text={d.reasoning} small />}
-          {d.llm && <div className="font-mono text-[11px] text-panel-muted">LLM: {d.llm === "mistral" ? `${d.model} · ${num(d.tokens)} tokens` : `rule-based fallback (${d.llm_error ?? "no key"})`}</div>}
-          {d.spec && <Code label="ForecastSpec (tool call)">{JSON.stringify(d.spec, null, 2)}</Code>}
-          {d.sql?.map((q: string, i: number) => <Code key={i} label={`SQL ${i + 1} · ClickHouse`}>{q}</Code>)}
-          {d.rows_read > 0 && <div className="font-mono text-[11px] text-panel-muted">{num(d.rows_read)} rows returned</div>}
-          {d.forecast && <div className="font-mono text-[11px] text-panel-muted">{d.forecast.model} · spec_hash {d.forecast.spec_hash}{d.forecast.cached ? " · cache hit" : ` · ${d.forecast.runtime_s}s on CPU`}</div>}
-        </div>
+    <li className="relative flex gap-3 pb-3">
+      {!last && <span className="absolute top-5 bottom-0 left-[9.5px] w-px bg-ink/10" aria-hidden />}
+      {marker}
+      {finished ? (
+        <Collapsible className="min-w-0 flex-1">
+          <CollapsibleTrigger className="group flex w-full items-baseline gap-1 text-left">
+            {head}
+            <ChevronRight className="size-3 flex-none translate-y-0.5 text-ink/30 transition-transform duration-200 ease-[var(--ease-out)] group-data-[state=open]:rotate-90" />
+          </CollapsibleTrigger>
+          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted-foreground">{e!.summary}</p>
+          <CollapsibleContent>
+            <StepDetail d={d} who={meta.who} />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : (
+        <div className="min-w-0 flex-1">{head}<p className="mt-0.5 font-mono text-[11px] text-ink/35">{meta.who}</p></div>
       )}
     </li>
   );
 }
 
-function Thought({ seconds, text, small }: { seconds?: number; text: string; small?: boolean }) {
-  const [open, setOpen] = useState(false);
+function StepDetail({ d, who }: { d: any; who: string }) {
   return (
-    <div>
-      <button onClick={() => setOpen(!open)} className={cn("flex items-center gap-1.5 text-panel-muted hover:text-white", small ? "text-[12px]" : "text-[13px]")}>
-        <Brain className="size-3.5" />Thought for {seconds != null ? `${Math.max(1, Math.round(seconds))} s` : "a moment"}
-        <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-      </button>
-      {open && <p className="rise-in mt-2 max-h-60 overflow-y-auto border-l-2 border-panel-line pl-3 text-[12.5px] leading-relaxed whitespace-pre-wrap text-panel-muted">{text}</p>}
-    </div>
-  );
-}
-
-function Answer({ view }: { view: MissionView }) {
-  const d = view.decision;
-  const ev = view.evaluation;
-  const nActions = view.actions?.length ?? (d.chosen === "q90" ? d.q90_plan : d.q50_plan).actions.length;
-  return (
-    <div className="rise-in flex flex-col gap-3">
-      <p className="text-[16px] leading-relaxed font-semibold text-white">{d.operator_message}</p>
-      <p className="text-[14px] leading-relaxed text-[#cfcfcf]">{d.rationale}</p>
-      {ev && <p className="text-[13px] leading-relaxed text-panel-muted"><span className={cn("mr-1.5 font-semibold", ev.risk_level === "low" ? "text-[#7ee2a8]" : ev.risk_level === "high" ? "text-[#ffb4b4]" : "text-cab")}>Forecast risk {ev.risk_level}.</span>{ev.narrative}</p>}
-      <div className="flex flex-wrap gap-2">
-        <a href="#approve" className="rounded-full bg-cab px-3.5 py-1.5 text-[13px] font-semibold text-ink hover:bg-white">Review {nActions} actions</a>
-        <a href="#identify" className="rounded-full border border-panel-line px-3.5 py-1.5 text-[13px] text-white hover:border-cab">Zones & ranges</a>
-        <a href="#measure" className="rounded-full border border-panel-line px-3.5 py-1.5 text-[13px] text-white hover:border-cab">Trust & baseline</a>
-        {view.trace_url && <a href={view.trace_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-full border border-panel-line px-3.5 py-1.5 text-[13px] text-cab hover:border-cab">Langfuse trace <ExternalLink className="size-3" /></a>}
+    <div className="mt-2 flex flex-col gap-2 border-l border-ink/10 pl-3">
+      <div className="font-mono text-[11px] text-muted-foreground">
+        {who}
+        {d.llm === "mistral" && ` · ${num(d.tokens)} tokens`}
+        {d.cost_usd > 0 && ` · $${d.cost_usd.toFixed(4)}`}
+        {d.llm === "fallback" && <span className="text-negative"> · rule-based fallback</span>}
       </div>
-      {view.cost_usd != null && view.latency_s != null && (
-        <div className="font-mono text-[11px] text-panel-muted">trace {view.trace_id?.slice(0, 10)} · {view.latency_s}s · ${view.cost_usd.toFixed(4)} LLM cost</div>
+      {d.reasoning && (
+        <Collapsible>
+          <CollapsibleTrigger className="group flex items-center gap-1 text-[12px] font-medium text-ink/70 hover:text-ink">
+            <ChevronRight className="size-3 transition-transform duration-200 ease-[var(--ease-out)] group-data-[state=open]:rotate-90" />
+            Model reasoning · {Math.max(1, Math.round(d.thought_s ?? 0))} s
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <p className="mt-1.5 max-h-52 overflow-y-auto text-[12px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{d.reasoning}</p>
+          </CollapsibleContent>
+        </Collapsible>
       )}
+      {d.spec && <Code label="Forecast request (function call)">{JSON.stringify(d.spec, null, 2)}</Code>}
+      {d.sql?.map((q: string, i: number) => <Code key={i} label={`ClickHouse query ${i + 1}`}>{q}</Code>)}
+      {d.rows_read > 0 && <div className="font-mono text-[11px] text-muted-foreground">{num(d.rows_read)} rows returned</div>}
     </div>
   );
 }
@@ -194,43 +223,144 @@ function Answer({ view }: { view: MissionView }) {
 function Code({ label, children }: { label: string; children: string }) {
   return (
     <div>
-      <div className="mb-1 font-mono text-[10px] tracking-[0.06em] text-panel-muted uppercase">{label}</div>
-      <pre className="max-h-48 overflow-auto rounded-[10px] bg-dark p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#cfcfcf]">{children}</pre>
+      <div className="mb-1 font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">{label}</div>
+      <pre className="max-h-44 overflow-auto border border-ink/10 bg-ground p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink/80">{children}</pre>
     </div>
   );
 }
 
-function ChatInput({ disabled, onAsk, asOf, setAsOf }: { disabled: boolean; onAsk: (i: MissionInput) => void; asOf: string; setAsOf: (s: string) => void }) {
-  const [q, setQ] = useState("");
-  const [fleet, setFleet] = useState(300);
-  const [model, setModel] = useState("28M");
-  const send = () => { if (q.trim().length > 2 && !disabled) { onAsk({ question: q.trim(), as_of: asOf, fleet_available: fleet, model_size: model }); setQ(""); } };
+/* ------------------------------------------------------------------ outcome */
+
+function Outcome({ view }: { view: MissionView }) {
+  const terminal = view.events.find((e) => e.step === 99);
+  if (terminal && !view.decision) {
+    return (
+      <div className="rise-in flex gap-2.5 border-2 border-negative p-3 text-body-sm">
+        <AlertTriangle className="mt-0.5 size-4 flex-none text-negative" />
+        <div><div className="font-semibold">{terminal.status === "failed" ? "Something went wrong" : "Stopped before recommending"}</div>
+          <p className="mt-0.5 text-muted-foreground">{terminal.summary}</p></div>
+      </div>
+    );
+  }
+  if (!view.decision) return null;
+
+  const d = view.decision;
+  const plan = d.chosen === "q90" ? d.q90_plan : d.q50_plan;
+  const first = [...plan.actions].sort((a: any, b: any) => String(a.window_start).localeCompare(String(b.window_start)))[0];
+  const ev = view.evaluation;
+  const escalated = view.gate && view.gate.route !== "proceed";
+
   return (
-    <div className="border-t border-panel-line p-3">
-      <div className="flex items-end gap-2 rounded-[18px] border border-panel-line bg-panel-row p-2 focus-within:border-cab">
-        <textarea rows={1} value={q} disabled={disabled} onChange={(e) => setQ(e.target.value)}
+    <article data-answer className="rise-in border-2 border-ink">
+      <div className="flex items-center gap-2 bg-ink px-3 py-1.5 text-white">
+        <span className="dv-kicker text-[10px]">Recommendation</span>
+        <span className="ml-auto font-mono text-[10px] text-cab uppercase">approval required</span>
+      </div>
+      <dl className="grid grid-cols-3 border-b border-ink/10">
+        <Stat label="Vehicles" value={num(plan.vehicles)} />
+        <Stat label="Zones" value={num(plan.actions.length)} />
+        <Stat label="First move" value={first ? hh(String(first.window_start)) : "–"} sub={first ? day(String(first.window_start)) : ""} />
+      </dl>
+      <div className="flex flex-col gap-3 p-3">
+        <p className="text-body-sm leading-relaxed">{d.operator_message}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="ink">Planned on {d.chosen.toUpperCase()}</Badge>
+          {ev && <Badge variant={ev.risk_level === "low" ? "positive" : ev.risk_level === "high" ? "negative" : "cab"}>Forecast risk {ev.risk_level}</Badge>}
+          {escalated && <Badge variant="neutral">Flagged for review</Badge>}
+        </div>
+        <Collapsible>
+          <CollapsibleTrigger className="group flex items-center gap-1 text-label font-semibold">
+            <ChevronRight className="size-3.5 transition-transform duration-200 ease-[var(--ease-out)] group-data-[state=open]:rotate-90" />
+            Why this plan
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-2 flex flex-col gap-2 text-[13px] leading-relaxed text-ink/75">
+              <p>{d.rationale}</p>
+              {ev?.narrative && <p><span className="font-semibold text-ink">Reliability. </span>{ev.narrative}</p>}
+              <p className="font-mono text-[11px] text-muted-foreground">Fleet supply is simulated: the data has pickups, not vehicles.</p>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button asChild variant="cab" size="sm"><a href="#approve">Review & approve <ArrowRight /></a></Button>
+          <Button asChild variant="glass" size="sm"><a href="#identify">See zones</a></Button>
+          <Button asChild variant="glass" size="sm"><a href="#measure">Check accuracy</a></Button>
+        </div>
+      </div>
+      {view.trace_url && (
+        <a href={view.trace_url} target="_blank" rel="noreferrer"
+          className="flex items-center gap-1.5 border-t border-ink/10 px-3 py-2 font-mono text-[11px] text-muted-foreground transition-colors duration-150 hover:bg-cab/15 hover:text-ink">
+          Full trace in Langfuse <ExternalLink className="size-3" />
+          <span className="ml-auto">{view.latency_s != null && `${view.latency_s}s`}{view.cost_usd != null && ` · $${view.cost_usd.toFixed(4)}`}</span>
+        </a>
+      )}
+    </article>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="border-r border-ink/10 px-3 py-2.5 last:border-r-0">
+      <dt className="font-mono text-[10px] tracking-[0.06em] text-muted-foreground uppercase">{label}</dt>
+      <dd className="dv-number mt-0.5 text-[24px] leading-none">{value}</dd>
+      {sub && <dd className="mt-1 font-mono text-[10px] text-muted-foreground">{sub}</dd>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ composer */
+
+function Composer({ disabled, onAsk, asOf, setAsOf, fleet, setFleet, model, setModel }: {
+  disabled: boolean; onAsk: (q: string) => void; asOf: string; setAsOf: (s: string) => void;
+  fleet: number; setFleet: (n: number) => void; model: string; setModel: (m: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const send = () => { if (!disabled && q.trim().length > 2) { onAsk(q.trim()); setQ(""); } };
+  return (
+    <div className="flex-none border-t border-ink/10 p-3">
+      <div className="flex items-end border border-ink/20 bg-paper transition-colors duration-150 focus-within:border-ink">
+        <Textarea rows={1} value={q} disabled={disabled} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-          placeholder={disabled ? "Agents at work…" : "Ask about tomorrow's demand…"}
-          className="max-h-32 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] text-white outline-none placeholder:text-panel-muted" />
-        <button onClick={send} disabled={disabled || q.trim().length < 3} aria-label="Send"
-          className="flex size-9 items-center justify-center rounded-[12px] bg-cab text-ink transition-transform active:scale-95 disabled:opacity-30">
-          {disabled ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-        </button>
+          placeholder={disabled ? "The copilot is working…" : "Ask about tomorrow's demand"} className="max-h-32" />
+        <Button size="icon" className="m-1 size-9 flex-none" onClick={send} disabled={disabled || q.trim().length < 3} aria-label="Send">
+          {disabled ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+        </Button>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1 font-mono text-[11px] text-panel-muted">
-        <span>now =</span>
-        {PRESETS.map((p) => (
-          <button key={p.as_of} onClick={() => setAsOf(p.as_of)} disabled={disabled}
-            className={cn("rounded-full px-2 py-0.5", asOf === p.as_of ? "bg-white text-ink" : "hover:text-white")}>{p.label}</button>
-        ))}
-        <span className="ml-2">fleet</span>
-        <input type="number" min={0} max={2000} step={10} value={fleet} onChange={(e) => setFleet(+e.target.value)}
-          className="w-14 rounded-[6px] bg-panel-row px-1.5 py-0.5 text-white outline-none" />
-        <span className="ml-2">Timestral</span>
-        {["28M", "209M"].map((m) => (
-          <button key={m} onClick={() => setModel(m)} className={cn("rounded-full px-2 py-0.5", model === m ? "bg-white text-ink" : "hover:text-white")}>{m}</button>
-        ))}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Field label="Scenario">
+          <Select value={asOf} onValueChange={setAsOf} disabled={disabled}>
+            <SelectTrigger aria-label="Scenario date"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {SCENARIOS.map((s) => (
+                <SelectItem key={s.as_of} value={s.as_of}>{s.label} <span className="text-muted-foreground">· {s.note}</span></SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Idle vehicles">
+          <input type="number" min={0} max={2000} step={10} value={fleet} disabled={disabled} aria-label="Idle vehicles"
+            onChange={(e) => setFleet(Math.max(0, +e.target.value))}
+            className="h-8 w-16 border border-ink/15 bg-paper px-2 font-mono text-[12px] outline-none focus:border-ink" />
+        </Field>
+        <Field label="Model">
+          <div className="flex" role="radiogroup" aria-label="Timestral model">
+            {["28M", "209M"].map((m) => (
+              <button key={m} role="radio" aria-checked={model === m} onClick={() => setModel(m)} disabled={disabled}
+                className={cn("-ml-px h-8 border px-2.5 font-mono text-[11px] transition-colors duration-150 first:ml-0",
+                  model === m ? "relative border-ink bg-ink text-white" : "border-ink/15 hover:border-ink/40")}>{m}</button>
+            ))}
+          </div>
+        </Field>
       </div>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="font-mono text-[10px] tracking-[0.04em] text-muted-foreground uppercase">{label}</span>
+      {children}
     </div>
   );
 }

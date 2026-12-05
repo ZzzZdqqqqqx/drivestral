@@ -7,7 +7,7 @@ import { Slot } from "radix-ui"
 // the glass button (`glass`, the card surface with its hairline). Pressed = scale, never a fade.
 // Square, ink-bordered controls like the promo video's "Human approval" label. Pressed = scale.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 font-semibold tracking-[-0.01em] whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/60 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 font-semibold tracking-[-0.01em] whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 ease-[var(--ease-out)] outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/60 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

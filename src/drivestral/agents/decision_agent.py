@@ -36,7 +36,8 @@ plausible case). Choose one. Weigh the extra repositioning cost against the unse
 avoids, and the Evaluation Agent's risk assessment. If the evaluation risk is high, say clearly
 that the recommendation needs extra human scrutiny. Fleet supply is SIMULATED: say so.
 Write `operator_message` as ONE sentence an operator would sign, at most 40 words: vehicle count,
-the top 2-3 zones only ("+N more"), the deadline as a weekday and hour (e.g. "before Sat 14:00"),
+the top 2-3 zones only, then "(+N more)" where N = zone_count minus the zones you named, the deadline = that plan's `first_move` as a weekday and hour
+(e.g. "before Sat 14:00"; never use a window end),
 and the Q50 vs Q90 trade-off in round numbers. End with "Approval required."
 Example: "Reposition 290 vehicles to West Village, East Village and Union Sq (+12 more) before Sat 00:00:
 planning on Q90 costs $3.5k vs $1.3k on Q50 but cuts unserved trips from ~2,200 to ~30 if Q90 hits.
@@ -123,7 +124,8 @@ def run(spec: ForecastSpec, fc: ForecastResult, ev: EvaluationResult,
             "as_of": spec.as_of.isoformat(), "fleet_available_simulated": fleet_available,
             "evaluation": {"risk_level": ev.risk_level, "warnings": ev.warnings[:10],
                            "narrative": ev.narrative},
-            "q50_plan": p50.model_dump(), "q90_plan": p90.model_dump(),
+            "q50_plan": {**p50.model_dump(), "first_move": _first_move(p50), "zone_count": len(p50.actions)},
+            "q90_plan": {**p90.model_dump(), "first_move": _first_move(p90), "zone_count": len(p90.actions)},
             "assumptions": ASSUMPTIONS,
         }, default=str),
         tool_name="choose_plan", tool_description="Choose the Q50 or Q90 plan and explain.",
@@ -136,6 +138,13 @@ def run(spec: ForecastSpec, fc: ForecastResult, ev: EvaluationResult,
         rationale=str(res.args.get("rationale") or fallback["rationale"]),
         requires_human_review=True, assumptions=ASSUMPTIONS,
     ), res
+
+
+def _first_move(plan: PlanOption) -> str:
+    """Earliest repositioning window start, e.g. 'Sat 00:00' (the deadline the operator must meet)."""
+    if not plan.actions:
+        return "-"
+    return min(a.window_start for a in plan.actions).strftime("%a %H:%M")
 
 
 def validate(decision: DecisionResult, fc: ForecastResult, fleet_available: int) -> list[str]:
