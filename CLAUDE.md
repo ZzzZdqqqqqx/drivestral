@@ -1,109 +1,119 @@
-# Drivestral
+# CLAUDE.md: Drivestral
 
-Projet du hackathon **Ahead of Time** (Mistral × ClickHouse × Langfuse), samedi 5 décembre 2026, Paris.
-**Track : OPEN TRACK, « Bring your own idea »**, axe mobilité, **demande Uber à New York**.
-Brief complet : `docs/hackathon/ahead-of-time-slides.pdf`.
-Plan de travail de l'équipe (architecture, backtest, schéma ClickHouse) : `docs/plan.md`.
-Traçabilité Langfuse (quoi tracer, comment, scores) : `docs/langfuse.md`. **À lire avant d'écrire du code d'agent.**
+Hackathon "Ahead of Time" (Mistral × ClickHouse × Langfuse), 2026-12-05. **HARD STOP 16:00.**
+Source of truth for the business problem: `README.md` (team-owned, **never edit it**).
+Other refs: `docs/langfuse.md` (read before instrumenting), `docs/hackathon/ahead-of-time-slides.pdf` (official brief).
 
-> ⚠️ Limite des données : `uber_tlc_hourly` mesure la **demande** (courses), pas l'**offre** (chauffeurs disponibles). Toute recommandation de repositionnement repose sur une capacité **simulée**, et cette hypothèse doit être affichée explicitement.
-> ⚠️ Le planning de `docs/plan.md` suppose une fin à 18:00. La vraie limite est **16:00** : on compresse le planning en conséquence.
+## Business problem
 
-## Thèse de l'événement
+Fleet operator for NYC ride-hail (Uber) must decide **where to position available vehicles** for the next 24 h.
+The system answers:
+1. Where will demand increase in the next 24 h?
+2. Which zones risk a vehicle shortage?
+3. How confident are we? (quantiles)
+4. What should the operator do now?
+5. What changes if we act on Q50 vs Q90?
 
-> Forecast, then prescribe. On ne veut pas seulement « ce qui va se passer », on veut **la phrase qu'un opérateur signerait** :
-> « Repositionner 40 vélos vers les stations de Reforma avant 8 h parce que le q90 de la demande dépasse le stock, laisser le reste en l'état. »
+Target output (one sentence an operator would sign):
+"Reposition up to 110 vehicles to Midtown + JFK before 17:00: Q90 = 420 pickups/h vs Q50 = 310. Acting on Q90 costs X extra repositioning, avoids Y unserved trips. Approval required."
 
-Chaque sortie du système = **une action concrète + sa justification + l'incertitude (q10/q50/q90) à côté**.
+**Data limit:** the dataset has demand (pickups), not supply. Fleet capacity is **simulated**, and every recommendation must state that assumption.
 
-## Données (open track)
+## Data
 
-À charger dans ClickHouse :
+- Only `uber_tlc_hourly`: 262 NYC TLC zones, hourly, Jan → Jun 2015, ~1.1M rows, in ClickHouse.
+- Run `DESCRIBE` / `LIMIT 5` before writing queries. Never guess column names.
+- Do not use other hackathon datasets.
 
-| Table | Contenu | Volume |
+## Mandatory stack (judged, non-negotiable)
+
+| Tool | Role | Hard rule |
 |---|---|---|
-| `mexico_city_bikes` | 494 stations de vélos en libre-service (Ecobici), 2011 → 2022 | ~39 M lignes |
-| `taxi_1h` | 2 428 séries horaires de taxi, 2015 | ~1,8 M lignes |
-| `uber_tlc_hourly` | 262 zones de New York, janv. → juin 2015 | ~1,1 M lignes |
-| `exchange_rate` | 8 devises, ~7 600 jours chacune | petit |
+| Timestral | All forecasts + anomaly scores | No other model forecasts, except a baseline (seasonal naive = same hour last week). Start 28M, compare 209M at the end. Use Q50/Q90 (21 quantiles available), multivariate across zones. |
+| Mistral Large 4 | Orchestrator: plans, delegates, decides | Smaller Mistral models are OK for sub-agents. It must **never see holdout actuals** before deciding. |
+| ClickHouse | Data, aggregations, all forecasts, all agent outputs | SQL does the heavy lifting. Never pull raw data into pandas to aggregate. |
+| Langfuse | Trace + score every run | One root trace per operator request; one span per agent; cost per run; ≥1 score. See `docs/langfuse.md`. |
 
-**Sujet retenu : Uber à New York (`uber_tlc_hourly`).** Prévoir la demande horaire par zone (262 zones TLC) avec Timestral, puis prescrire **où pré-positionner les chauffeurs** (et combien) avant les pics, avec q10/q50/q90.
-Exemple de phrase cible : « Envoyer 35 chauffeurs vers Midtown Center d'ici 17 h : le q90 de demande dépasse l'offre habituelle de 30 %. Laisser Lower Manhattan en l'état. »
-`taxi_1h` peut servir de signal complémentaire ou de série de validation. `mexico_city_bikes` et `exchange_rate` ne sont pas utilisés.
-Toujours inspecter le schéma réel (`DESCRIBE`, `SELECT ... LIMIT`) avant d'écrire une requête : ne jamais supposer les noms de colonnes.
-
-## Stack imposée (les 4 outils, non négociables)
-
-| Rôle | Outil | Règle |
-|---|---|---|
-| Prévoir | **Timestral** (modèle de séries temporelles de Mistral, zero-shot, tourne sur CPU, appelé **depuis SQL**) | **Toutes** les prévisions et tous les scores d'anomalie viennent de Timestral. Les autres modèles ne servent que de baseline à battre. |
-| Orchestrer / décider | **Mistral Large 4** (contexte de 1 M tokens) | Planifie, délègue et prend la décision finale. Des modèles Mistral plus petits sont acceptés pour les sous-agents. |
-| Données / SQL | **ClickHouse** | Données brutes, **chaque prévision** (horodatage de création + taille du modèle) et **chaque sortie d'agent** y sont stockées. Le SQL fait le gros du travail. |
-| Traces / évals | **Langfuse** | Chaque prompt, appel d'outil et requête SQL est tracé. Au moins **une évaluation scorée** et **le coût par run**. |
-
-Langage, framework et librairies sont libres. LibreChat (UI déjà branchée sur ClickHouse et Langfuse) est optionnel.
-
-## Architecture de référence
+## Agents: forecast adapted to each question
 
 ```
-Mistral Large 4: orchestrateur (plan → délégation → décision)
- ├─ Agent Data       : extrait l'historique via SQL ClickHouse
- ├─ Agent Forecast   : appelle Timestral depuis SQL → q10/q50/q90 par pas
- ├─ Agent Critic     : vérifie les intervalles et la cohérence AVANT toute action
- └─ Agent Drafter    : rédige l'action (ordre de rééquilibrage, etc.) → validée par un humain
-ClickHouse : brut + forecasts + sorties d'agents
-Langfuse   : trace de tout, scores d'évaluation, coût par run
+Operator question
+ → Orchestrator (Mistral Large 4): question → ForecastSpec (structured JSON via function calling)
+      {zones | "all_active", context_start, as_of, horizon_h, granularity, quantiles}
+ 1. Data Agent        writes SQL from the spec → ClickHouse → series (bounded by as_of)
+ 2. Forecast Agent    Timestral on returned series → Q10/Q50/Q90 → forecasts table
+ 3. Evaluation Agent  interval width, anomalies, past accuracy on these zones
+ 4. Decision Agent    repositioning proposal + Q50 vs Q90 trade-off
+ → Human approval     sandbox only; proposed_actions, status=pending
 ```
+- Scope is a spec parameter, not fixed: "where will demand rise?" ⇒ `all_active` zones.
+- Agents **stop and ask** before any risky action. Nothing is dispatched for real.
 
-## Règles du jeu (à respecter dans tout le code)
+### Guardrails for agent-written SQL
+- Read-only ClickHouse user, allowlisted tables/views only, enforced `LIMIT` + query timeout.
+- **`as_of` is injected by code, not by the LLM**: every query is restricted to `ts < as_of` (parameterized view). This prevents holdout leakage.
+- Log every SQL string + row count to Langfuse and `agent_runs`.
+- Cache forecasts by spec hash and reuse them instead of calling Timestral again.
+- Check the resource pack: if Timestral is exposed as a ClickHouse function, Data + Forecast can be one query.
 
-1. **Timestral fait les prévisions.** Mistral Large 4 décide quoi prévoir et quoi en faire.
-2. **Tout atterrit dans ClickHouse** : brut, forecasts (`created_at`, `model_size`), sorties d'agents.
-3. **Tout apparaît dans Langfuse** : si un agent a tourné, il existe une trace.
-4. **Au moins un backtest** : prévoir une fenêtre jamais vue par le modèle et chiffrer l'erreur (MAE/MAPE, couverture q10–q90). Le jury score aussi un holdout.
-5. **Rien ne touche le monde réel sans supervision** : les actions vont dans un bac à sable ou attendent l'approbation d'un humain (human-in-the-loop explicite).
-6. **Transparence** : distinguer clairement ce qui a été codé pendant l'événement de ce qui existait avant (voir `README.md`).
+## ClickHouse schema (versioned in `sql/`)
 
-## Barème (100 pts) : « Evidence beats polish »
+| Table | Content |
+|---|---|
+| `uber_tlc_hourly` | raw (provided) |
+| `hourly_zone_demand` | pickups per zone × hour |
+| `forecasts` | forecast_id, trace_id, spec_hash, spec (JSON), created_at, model (28M/209M), context_window, horizon, zone, ts, q10…q90 |
+| `agent_runs` | trace_id, agent, input, output, created_at |
+| `backtest_results` | window, zone, pred, actual, MAE, WAPE, q90_coverage |
+| `proposed_actions` | trace_id, zone, vehicles, rationale, q50, q90, status |
 
-| Pts | Critère | Ce que ça implique pour nous |
-|---|---|---|
-| 25 | Qualité forecast + prescription | Backtest sur un holdout, décisions qu'un expert validerait, honnêteté sur les ratés |
-| 25 | Design multi-agent | Rôles et handoffs clairs, agents qui **s'arrêtent et demandent** avant toute action risquée |
-| 20 | Observabilité + évaluation | Chaque run tracé, ≥ 1 éval scorée, coût par run |
-| 15 | ClickHouse à l'échelle | SQL qui fait le travail, **beaucoup de séries**, forecasts stockés |
-| 15 | Décision et impact | Action réaliste d'opérateur, incertitude affichée à côté |
+Store the Langfuse `trace_id` in every agent and action row.
 
-Une UI simple avec un backtest chiffré bat une démo léchée sans chiffres. **Prioriser les preuves, pas le polish.**
+## Backtest (highest priority after first forecast)
 
-## Démo (3 min, puis 5 min devant le jury)
+- **Question replay:** a fixed set of 10–20 operator questions (Langfuse dataset). Replay the full pipeline with `as_of` before the test window, then score against actuals (Langfuse experiment).
+- **Demo backtest:** context = 3 weeks hourly, forecast = next 24 h on an unseen window. Metrics: MAE, WAPE, Q90 coverage. Compare against the seasonal naive baseline. Report misses honestly.
+- **Holdout:** a separate untouched period. Never tune on it.
+- Push metrics as Langfuse scores (`backtest_wape`, `q90_coverage`).
 
-1. Une question ou un déclencheur live (incident injecté).
-2. Le plan de l'orchestrateur et quel agent prend chaque étape.
-3. Le SQL et l'appel de forecast qui produisent les chiffres.
-4. La décision avec son intervalle (« 420 unités pour couvrir le q90, ou 310 à la médiane »).
-5. La trace Langfuse de **ce run précis**, avec latence et coût.
+## Scoring (100 pts, evidence beats polish)
 
-Le jury vérifie systématiquement : (a) les forecasts viennent de Timestral, (b) chaque run d'agent est dans Langfuse.
+25 forecast + prescription quality · 25 multi-agent design · 20 observability/eval · 15 ClickHouse at scale · 15 decision impact.
+Jury checks: forecasts come from Timestral, and every agent run is in Langfuse.
 
-## Planning du jour (hard stops)
+## Priority order (cut from the bottom if late)
 
-- **12:30** : enregistrer le nom d'équipe et les membres (numéro d'équipe).
-- **16:00** : **HARD STOP, soumission** : repo + courte vidéo de démo + lien du projet Langfuse.
-- 17:00 : pitchs round 1 · 19:30 : finale · 20:30 : remise des prix.
+1. One Timestral forecast on ClickHouse data (biggest risk: do first)
+2. Measured backtest + baseline
+3. ClickHouse persistence
+4. Mistral Large 4 orchestration
+5. Langfuse traces + scores + cost
+6. Decision recommendation + approval
+7. UI polish
 
-## Conventions de travail
+## Schedule (compressed to 16:00)
 
-- Scope serré : une journée. Un chemin de bout en bout qui marche d'abord, puis l'élargissement à plus de séries, puis le polish.
-- Secrets (clés Mistral, ClickHouse, Langfuse) uniquement dans `.env` (jamais commité), avec un `.env.example` à jour.
-- Toute nouvelle table ClickHouse est versionnée en SQL dans le repo (`sql/`).
-- Chaque appel LLM ou outil passe par l'instrumentation Langfuse : pas d'appel « nu ».
-- Arborescence : `docs/` (brief, schémas, résultats de backtest), `sql/`, `src/` (agents), `app/` (UI éventuelle).
+| By | Deliverable |
+|---|---|
+| 11:45 | data inspected, `hourly_zone_demand` built |
+| 12:30 | first Timestral forecast (register team at 12:30) |
+| 13:15 | backtest + baseline, results stored |
+| 14:15 | agents + orchestration |
+| 14:45 | Langfuse traces, scores, cost |
+| 15:30 | decision + approval flow, minimal UI |
+| 16:00 | **submit:** repo + demo video + Langfuse project link |
 
-## Ressources
+## Demo (3 min)
 
-- Timestral : github.com/mistralai/timestral (poids de 837 Mo, à télécharger tôt)
-- Mistral : docs.mistral.ai
-- ClickHouse : clickhouse.com/docs · crédits : clickhou.se/mistral-hack-2026
-- Langfuse : langfuse.com/docs (cloud.langfuse.com : SDK Python/TS ou OpenTelemetry)
-- Resource pack PDF : dans le Discord Mistral (#hackathon-access)
+1. Operator question: "Tomorrow Manhattan expects unusually high demand, how do we prepare the fleet?"
+2. Orchestrator plan + which agent does each step
+3. SQL + Timestral call that made the numbers
+4. Decision with range (Q50 vs Q90)
+5. Langfuse trace of that exact run (latency, cost) + backtest accuracy
+
+## Conventions
+
+- Python. Secrets only in `.env` (gitignored); keep `.env.example` current.
+- No un-traced LLM, Timestral or SQL call.
+- Layout: `src/` agents, `sql/` DDL + queries, `app/` UI, `docs/` notes and backtest results.
+- Be explicit about what was built during the event (it all was).
