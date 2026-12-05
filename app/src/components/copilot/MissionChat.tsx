@@ -282,9 +282,9 @@ function Outcome({ view }: { view: MissionView }) {
           </CollapsibleContent>
         </Collapsible>
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button asChild variant="cab" size="sm"><a href="#approve">Review & approve <ArrowRight /></a></Button>
-          <Button asChild variant="glass" size="sm"><a href="#identify">See zones</a></Button>
-          <Button asChild variant="glass" size="sm"><a href="#measure">Check accuracy</a></Button>
+          <Button asChild variant="cab" size="sm"><a href="#decision">Review & approve <ArrowRight /></a></Button>
+          <Button asChild variant="glass" size="sm"><a href="#forecast">See forecast</a></Button>
+          <Button asChild variant="glass" size="sm"><a href="#trust">Can I trust it?</a></Button>
         </div>
       </div>
       {view.trace_url && (
