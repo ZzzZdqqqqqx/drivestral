@@ -33,7 +33,7 @@ def _model(size: str):
     return forecaster, model_id
 
 
-def warm(size: str = "28M") -> None:
+def warm(size: str = "209M") -> None:
     _model(size)
 
 

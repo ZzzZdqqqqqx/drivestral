@@ -13,7 +13,7 @@ class MissionRequest(BaseModel):
     # Simulated "now". Set by the operator/UI, never by an LLM. Context is ts < as_of.
     as_of: datetime | None = None
     fleet_available: int = Field(default=300, ge=0, le=2000)   # SIMULATED idle vehicles
-    model_size: Literal["28M", "209M"] = "28M"
+    model_size: Literal["28M", "209M"] = "209M"   # largest Timestral by default (docs/benchmark.md)
 
 
 class ForecastSpec(BaseModel):

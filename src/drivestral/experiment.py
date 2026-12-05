@@ -183,9 +183,9 @@ def main() -> None:
     data = items
     result = lf.run_experiment(
         name="Drivestral question replay", run_name=args.run_name,
-        description="Full pipeline (Mistral Large 4 + Timestral-28M) on operator questions; scored against actuals after the decision.",
+        description="Full pipeline (Mistral Large 4 + Timestral-209M) on operator questions; scored against actuals after the decision.",
         data=data, task=task, evaluators=[evaluate], run_evaluators=[summarize], max_concurrency=2,
-        metadata={"orchestrator": "mistral-large-4", "forecaster": "Timestral-28M"},
+        metadata={"orchestrator": "mistral-large-4", "forecaster": "Timestral-209M"},
     )
     lf.flush()
     write_report(result)

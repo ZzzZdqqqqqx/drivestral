@@ -270,7 +270,8 @@ function Fact({ label, value, hint }: { label: string; value: string; hint: stri
 
 export function Trust({ v, backtest, sim, focus }: { v: MissionView; backtest: any; sim: Sim; focus?: string }) {
   const ev = v.evaluation;
-  const p = backtest?.pooled;
+  const used = (v.forecast?.model ?? "").replace("mistralai/", "");
+  const p = backtest?.benchmark?.[used] ?? backtest?.pooled;   // numbers for the model this mission used
   const o = v.outcome;
   const rows = useMemo(() => zoneRows(v, sim), [v, sim]);
   const sel = rows.find((r) => r.zone.zone_id === focus) ?? [...rows].sort((a, b) => b.q90 - a.q90)[0];
@@ -285,7 +286,7 @@ export function Trust({ v, backtest, sim, focus }: { v: MissionView; backtest: a
             {v.gate && v.gate.route !== "proceed" && <p className="mt-2 text-[12px] font-semibold">→ escalated to a human before deciding</p>}
           </> : <p className="text-[13px] text-muted-foreground">Pending…</p>}
         </Card>
-        <Card title="Timestral vs baseline" by={p ? `Backtest · ${num(p.points)} zone-hours` : "Backtest"}>
+        <Card title="Timestral vs baseline" by={p ? `${used || "Backtest"} · ${num(p.points)} zone-hours` : "Backtest"}>
           {p ? <>
             <div className="dv-number text-[28px] leading-none">{signedPct(p.skill_wape, 1)}</div>
             <p className="mt-1 text-[13px] text-ink/80">less error than “same hour last week” (WAPE {pct(p.wape, 1)} vs {pct(p.naive_wape, 1)}).</p>

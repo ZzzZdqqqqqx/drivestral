@@ -148,7 +148,20 @@ def backtests() -> dict:
         FROM backtest_results GROUP BY day, dow ORDER BY day""")
     by_zone = _rows("SELECT zone_name, borough, points, mae, wape, q90_coverage, naive_wape, "
                     "skill_wape FROM backtest_scores ORDER BY wape")
-    return {"pooled": pooled[0] if pooled else {}, "by_day": by_day, "by_zone": by_zone}
+    try:   # latest 28M vs 209M benchmark (docs/benchmark.md), same protocol as the backtest
+        bench = _rows("""
+            SELECT model, count() AS points,
+                   round(sum(abs(actual - q50)) / sum(actual), 4) AS wape,
+                   round(sum(abs(actual - naive)) / sum(actual), 4) AS naive_wape,
+                   round(1 - wape / naive_wape, 4) AS skill_wape,
+                   round(avg(actual <= q90), 4) AS q90_coverage
+            FROM model_benchmark
+            WHERE run_id = (SELECT argMax(run_id, created_at) FROM model_benchmark)
+            GROUP BY model ORDER BY model""")
+    except Exception:  # noqa: BLE001 - table not created yet
+        bench = []
+    return {"pooled": pooled[0] if pooled else {}, "by_day": by_day, "by_zone": by_zone,
+            "benchmark": {r["model"].replace("mistralai/", ""): r for r in bench}}
 
 
 # --- approvals ------------------------------------------------------------------------
@@ -177,7 +190,7 @@ def decide(action_id: str, body: ApprovalBody) -> dict:
 
 
 @app.get("/api/hotspots")
-def hotspots(as_of: str = "2015-06-27T00:00:00Z", model_size: str = "28M") -> dict:
+def hotspots(as_of: str = "2015-06-27T00:00:00Z", model_size: str = "209M") -> dict:
     """Tomorrow's demand for every active zone (Timestral, cached), for the overview map."""
     from datetime import datetime
 

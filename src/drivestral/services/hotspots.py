@@ -19,7 +19,7 @@ RUN_LABEL = "overview"
 CONTEXT_H, HORIZON_H = 504, 24
 
 
-def hotspots(as_of: datetime, model_size: str = "28M") -> dict:
+def hotspots(as_of: datetime, model_size: str = "209M") -> dict:
     as_of = chx.utc(as_of).replace(minute=0, second=0, microsecond=0)
     client = chx.new_client()
     step = chx.StepLog()

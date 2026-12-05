@@ -36,7 +36,7 @@ export default function MissionChat({ view, onAsk, asOf, setAsOf, className, col
   collapsed?: boolean; onToggle?: () => void;
 }) {
   const [fleet, setFleet] = useState(300);
-  const [model, setModel] = useState("28M");
+  const [model, setModel] = useState("209M");
   const scroller = useRef<HTMLDivElement>(null);
   const working = busy(view);
   const started = view.status !== "idle";
