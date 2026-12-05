@@ -1,7 +1,7 @@
 # Drivestral
 
 Projet du hackathon **Ahead of Time** (Mistral × ClickHouse × Langfuse), samedi 5 décembre 2026, Paris.
-**Track : OPEN TRACK, « Bring your own idea »**, axe mobilité.
+**Track : OPEN TRACK, « Bring your own idea »**, axe mobilité, **demande Uber à New York**.
 Brief complet : `docs/hackathon/ahead-of-time-slides.pdf`.
 
 ## Thèse de l'événement
@@ -22,7 +22,9 @@ Chaque sortie du système = **une action concrète + sa justification + l'incert
 | `uber_tlc_hourly` | 262 zones de New York, janv. → juin 2015 | ~1,1 M lignes |
 | `exchange_rate` | 8 devises, ~7 600 jours chacune | petit |
 
-Axe pressenti : **mobilité** (rééquilibrage de flotte vélo / pré-positionnement de chauffeurs VTC-taxi). `exchange_rate` est hors sujet sauf idée explicite.
+**Sujet retenu : Uber à New York (`uber_tlc_hourly`).** Prévoir la demande horaire par zone (262 zones TLC) avec Timestral, puis prescrire **où pré-positionner les chauffeurs** (et combien) avant les pics, avec q10/q50/q90.
+Exemple de phrase cible : « Envoyer 35 chauffeurs vers Midtown Center d'ici 17 h : le q90 de demande dépasse l'offre habituelle de 30 %. Laisser Lower Manhattan en l'état. »
+`taxi_1h` peut servir de signal complémentaire ou de série de validation. `mexico_city_bikes` et `exchange_rate` ne sont pas utilisés.
 Toujours inspecter le schéma réel (`DESCRIBE`, `SELECT ... LIMIT`) avant d'écrire une requête : ne jamais supposer les noms de colonnes.
 
 ## Stack imposée (les 4 outils, non négociables)

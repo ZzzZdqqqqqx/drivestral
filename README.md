@@ -2,7 +2,9 @@
 
 Projet du hackathon **Ahead of Time** (Mistral × ClickHouse × Langfuse), Paris, 5 décembre 2026, track **Open (mobilité)**.
 
-> Prévoir la demande de mobilité avec **Timestral**, puis faire décider à des agents orchestrés par **Mistral Large 4** l'action qu'un opérateur prendrait, avec données et prévisions dans **ClickHouse** et chaque run tracé dans **Langfuse**.
+**Sujet :** prévoir la demande Uber horaire sur les 262 zones de New York et recommander où pré-positionner les chauffeurs avant les pics.
+
+> Prévoir la demande Uber par zone avec **Timestral**, puis faire décider à des agents orchestrés par **Mistral Large 4** l'action qu'un opérateur prendrait, avec données et prévisions dans **ClickHouse** et chaque run tracé dans **Langfuse**.
 
 ## Structure
 
